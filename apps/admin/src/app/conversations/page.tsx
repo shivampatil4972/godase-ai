@@ -4,7 +4,13 @@ import React, { useEffect, useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
 import { adminApi } from "@/lib/api";
 
-function ConversationsInspector({ includeDemo }: { includeDemo: boolean }) {
+function ConversationsInspector({
+  includeDemo,
+  onShowDemo,
+}: {
+  includeDemo: boolean;
+  onShowDemo: () => void;
+}) {
   const [sessions, setSessions] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
   const [langFilter, setLangFilter] = useState("");
@@ -68,8 +74,21 @@ function ConversationsInspector({ includeDemo }: { includeDemo: boolean }) {
             </button>
           ))}
           {sessions.length === 0 && (
-            <div className="rounded-2xl bg-white p-6 text-center text-sm text-[#647477]">
-              No conversations recorded yet.
+            <div className="space-y-2 rounded-2xl border border-black/10 bg-white p-6 text-center text-sm text-[#647477]">
+              <p>
+                {includeDemo
+                  ? "No conversations recorded matching this filter."
+                  : "No production conversations recorded yet. Chats started on the Demo site require 'Include Synthetic Demo Records'."}
+              </p>
+              {!includeDemo && (
+                <button
+                  type="button"
+                  onClick={onShowDemo}
+                  className="inline-flex items-center rounded-xl bg-[#00798C] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#00606F]"
+                >
+                  Show Synthetic Demo Conversations
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -135,7 +154,7 @@ export default function ConversationsPage() {
       includeDemo={includeDemo}
       onToggleDemo={setIncludeDemo}
     >
-      {() => <ConversationsInspector includeDemo={includeDemo} />}
+      {() => <ConversationsInspector includeDemo={includeDemo} onShowDemo={() => setIncludeDemo(true)} />}
     </AdminShell>
   );
 }

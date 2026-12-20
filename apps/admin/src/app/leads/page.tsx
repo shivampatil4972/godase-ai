@@ -18,9 +18,11 @@ const STATUS_OPTIONS = [
 function LeadsManager({
   user,
   includeDemo,
+  onShowDemo,
 }: {
   user: AdminUserInfo;
   includeDemo: boolean;
+  onShowDemo: () => void;
 }) {
   const [leads, setLeads] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
@@ -181,7 +183,22 @@ function LeadsManager({
               {leads.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-4 py-8 text-center text-sm text-[#647477]">
-                    No leads match your current filter.
+                    <div className="space-y-2">
+                      <p>
+                        {includeDemo
+                          ? "No leads match your current filter."
+                          : "No production leads found. Leads submitted from the Demo page require 'Include Synthetic Demo Records'."}
+                      </p>
+                      {!includeDemo && (
+                        <button
+                          type="button"
+                          onClick={onShowDemo}
+                          className="inline-flex items-center rounded-xl bg-[#00798C] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#00606F]"
+                        >
+                          Show Synthetic Demo Leads
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )}
@@ -292,7 +309,7 @@ export default function LeadsPage() {
       includeDemo={includeDemo}
       onToggleDemo={setIncludeDemo}
     >
-      {(user) => <LeadsManager user={user} includeDemo={includeDemo} />}
+      {(user) => <LeadsManager user={user} includeDemo={includeDemo} onShowDemo={() => setIncludeDemo(true)} />}
     </AdminShell>
   );
 }

@@ -69,8 +69,8 @@ def test_full_demo_widget_to_admin_e2e():
     api_proc = subprocess.Popen(
         [str(uvicorn_exe), "app.main:app", "--app-dir", str(API_ROOT), "--host", "127.0.0.1", "--port", "8000"],
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
 
     # 2. Start Next.js Admin server
@@ -79,8 +79,8 @@ def test_full_demo_widget_to_admin_e2e():
         [next_cmd, "--workspace=@godase-ai/admin", "run", "start"],
         cwd=str(ROOT),
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
 
     # 3. Start Static Demo Server on 4173
@@ -154,6 +154,10 @@ def test_full_demo_widget_to_admin_e2e():
 
             dialog.get_by_text("Enquiry Saved Successfully").wait_for(timeout=10000)
 
+            # Trigger Human Support escalation from widget on Demo site
+            dialog.get_by_role("button", name="Human Support").click()
+            dialog.get_by_text("Escalation Logged").wait_for(timeout=10000)
+
             # Step 5: Open Admin Dashboard, Log In, and Inspect Lead + Conversation History
             page.goto("http://localhost:3000/admin/login", wait_until="networkidle")
             page.get_by_label("Admin Email").fill("admin@godaseconsultancy.dev")
@@ -171,13 +175,28 @@ def test_full_demo_widget_to_admin_e2e():
             page.get_by_text("Anil Deshmukh E2E").first.click()
             page.get_by_text("Linked Conversation Transcript").wait_for(timeout=10000)
 
+            # Step 6: Inspect Demo Escalation in Handoffs Queue using one-click Show Synthetic Demo Handoffs
+            page.get_by_role("link", name="Handoffs").click()
+            page.get_by_role("heading", name="Human Escalation Queue").wait_for(timeout=10000)
+            page.get_by_role("button", name="Show Synthetic Demo Handoffs").click()
+            page.get_by_text("Visitor requested human consultant follow-up from widget.").first.wait_for(timeout=10000)
+
             browser.close()
     finally:
         httpd.shutdown()
-        api_proc.terminate()
-        admin_proc.terminate()
-        api_proc.wait(timeout=5)
-        admin_proc.wait(timeout=5)
+        for proc in (api_proc, admin_proc):
+            if sys.platform.startswith("win"):
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            else:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
         if e2e_db.exists():
             try:
                 e2e_db.unlink()

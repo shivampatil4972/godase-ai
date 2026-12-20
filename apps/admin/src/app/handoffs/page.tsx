@@ -1,18 +1,32 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { AdminShell } from "@/components/AdminShell";
 import { adminApi } from "@/lib/api";
 
 const HANDOFF_STATUSES = ["pending", "assigned", "in_progress", "resolved", "cancelled"];
 
-function HandoffQueue({ includeDemo }: { includeDemo: boolean }) {
+function HandoffQueue({
+  includeDemo,
+  onShowDemo,
+}: {
+  includeDemo: boolean;
+  onShowDemo: () => void;
+}) {
   const [items, setItems] = useState<any[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    adminApi.listHandoffs(statusFilter || undefined, includeDemo).then(setItems);
+    setError(null);
+    adminApi
+      .listHandoffs(statusFilter || undefined, includeDemo)
+      .then(setItems)
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : "Failed to load handoff requests.");
+      });
   }, [statusFilter, includeDemo]);
 
   useEffect(() => {
@@ -20,27 +34,48 @@ function HandoffQueue({ includeDemo }: { includeDemo: boolean }) {
   }, [load]);
 
   const handleUpdate = async (id: string, status: string) => {
-    await adminApi.updateHandoff(id, { status, resolution_notes: notes[id] });
-    load();
+    setError(null);
+    try {
+      await adminApi.updateHandoff(id, { status, resolution_notes: notes[id] });
+      load();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update handoff status.");
+    }
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-2xl border border-black/10 bg-white p-4">
-        <span className="text-xs font-bold uppercase text-[#647477]">Status:</span>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-black/15 px-3 py-1.5 text-sm"
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/10 bg-white p-4">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold uppercase text-[#647477]">Status:</span>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-black/15 px-3 py-1.5 text-sm"
+          >
+            <option value="">All</option>
+            {HANDOFF_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={load}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-black/15 px-3 py-1.5 text-xs font-semibold text-[#141413] hover:bg-[#F4F4F6]"
         >
-          <option value="">All</option>
-          {HANDOFF_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
+          <RefreshCw className="h-3.5 w-3.5" />
+          <span>Refresh</span>
+        </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
       <div className="space-y-3">
         {items.map((h) => (
@@ -96,8 +131,21 @@ function HandoffQueue({ includeDemo }: { includeDemo: boolean }) {
           </div>
         ))}
         {items.length === 0 && (
-          <div className="rounded-2xl bg-white p-6 text-center text-sm text-[#647477]">
-            No handoff requests found.
+          <div className="space-y-2 rounded-2xl border border-black/10 bg-white p-6 text-center text-sm text-[#647477]">
+            <p>
+              {includeDemo
+                ? "No handoff requests found matching this status filter."
+                : "No production handoff requests found. Escalations created on the Demo site are isolated under Synthetic Demo Records."}
+            </p>
+            {!includeDemo && (
+              <button
+                type="button"
+                onClick={onShowDemo}
+                className="inline-flex items-center rounded-xl bg-[#00798C] px-4 py-2 text-xs font-bold text-white hover:bg-[#00606F]"
+              >
+                Show Synthetic Demo Handoffs
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -114,7 +162,7 @@ export default function HandoffsPage() {
       includeDemo={includeDemo}
       onToggleDemo={setIncludeDemo}
     >
-      {() => <HandoffQueue includeDemo={includeDemo} />}
+      {() => <HandoffQueue includeDemo={includeDemo} onShowDemo={() => setIncludeDemo(true)} />}
     </AdminShell>
   );
 }
