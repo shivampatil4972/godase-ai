@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+:host {
+  all: initial;
+  font-family: "Manrope", "Inter", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #141413;
+  --gcs-teal: #00798C;
+  --gcs-teal-dark: #00606F;
+  --gcs-teal-bright: #00A5BE;
+  --gcs-teal-soft: #E3F6F8;
+  --gcs-gold: #FCC53D;
+  --gcs-gold-dark: #DE9C32;
+  --gcs-ink: #141413;
+  --gcs-canvas: #F4F4F6;
+  --gcs-text: #50504C;
+  --gcs-muted: #647477;
+  --gcs-line: #DCE5E4;
+}
+
+.gcs-widget-root * {
+  box-sizing: border-box;
+  font-family: "Manrope", "Inter", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@keyframes gcsBounce {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+  40% { transform: scale(1); opacity: 1; }
+}
+
+.gcs-dot-1 { animation: gcsBounce 1.2s infinite ease-in-out 0s; }
+.gcs-dot-2 { animation: gcsBounce 1.2s infinite ease-in-out 0.18s; }
+.gcs-dot-3 { animation: gcsBounce 1.2s infinite ease-in-out 0.36s; }
+
+.gcs-scroll::-webkit-scrollbar { width: 6px; }
+.gcs-scroll::-webkit-scrollbar-track { background: transparent; }
+.gcs-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+.gcs-scroll::-webkit-scrollbar-thumb:hover { background: #00798C; }

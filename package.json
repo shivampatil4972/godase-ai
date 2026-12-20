@@ -1,0 +1,16 @@
+{
+  "name": "godase-ai-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GODASE AI - Intelligent Business Assistant for Godase Consultancy Services",
+  "workspaces": [
+    "packages/*",
+    "apps/widget",
+    "apps/admin"
+  ],
+  "scripts": {
+    "build:widget": "npm --workspace=@godase-ai/widget run build",
+    "build:admin": "npm --workspace=@godase-ai/admin run build",
+    "test:widget": "npm --workspace=@godase-ai/widget run test"
+  }
+}

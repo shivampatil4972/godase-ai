@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GODASE AI Interactive Prototype Demo | Godase Consultancy Services</title>
+    <link rel="icon" type="image/png" href="./assets/gcs-favicon-trans.png" />
+    <style>
+      :root {
+        --teal: #00798C;
+        --teal-dark: #00606F;
+        --teal-soft: #E3F6F8;
+        --gold: #FCC53D;
+        --ink: #141413;
+        --canvas: #F4F4F6;
+        --text: #50504C;
+        --line: rgba(20, 20, 19, 0.08);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--canvas);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      .banner {
+        background: var(--ink);
+        color: #fff;
+        padding: 10px 24px;
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .banner strong { color: var(--gold); }
+      .nav {
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .nav img { height: 38px; width: auto; }
+      .nav-links { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+      .nav-links a {
+        text-decoration: none;
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 22px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 14px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .btn-primary { background: var(--teal); color: #fff; }
+      .btn-primary:hover { background: var(--teal-dark); }
+      .btn-outline { background: #fff; color: var(--teal); border-color: var(--teal); }
+      .hero {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 56px 24px;
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 40px;
+        align-items: center;
+      }
+      @media (max-width: 860px) { .hero { grid-template-columns: 1fr; } }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid var(--line);
+        color: var(--teal);
+        font-size: 13px;
+        font-weight: 700;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-size: clamp(32px, 4.4vw, 52px);
+        line-height: 1.1;
+        margin: 0 0 16px;
+        letter-spacing: -0.025em;
+      }
+      .grad {
+        background: linear-gradient(90deg, #008FA5, #00A5BE 45%, #DE9C32);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .grid {
+        max-width: 1180px;
+        margin: 0 auto 60px;
+        padding: 0 24px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 20px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 24px;
+      }
+      .card h3 { margin: 0 0 8px; font-size: 18px; }
+      .card p { margin: 0; font-size: 14.5px; color: var(--text); }
+      .demo-panel {
+        background: #fff;
+        border: 1px solid rgba(0, 121, 140, 0.2);
+        border-radius: 24px;
+        padding: 24px;
+        box-shadow: 0 14px 40px rgba(0, 95, 110, 0.08);
+      }
+      .demo-panel h3 { margin-top: 0; }
+      .demo-panel ol { padding-left: 20px; color: var(--text); font-size: 14.5px; }
+      .snippet {
+        background: var(--ink);
+        color: #e2e8f0;
+        border-radius: 14px;
+        padding: 14px;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="banner">
+      <span><strong>GODASE AI PROTOTYPE DEMO</strong> — Independent demonstration site (does not modify live godaseconsultancy.com)</span>
+      <span>Tagline: <strong>Your Business. Understood.</strong></span>
+    </div>
+
+    <header class="nav">
+      <img src="./assets/gcs-logo-dark.png" alt="Godase Consultancy Services Logo" />
+      <nav class="nav-links">
+        <a href="#services">Verified Services</a>
+        <a href="#sangola">Sangola Focus</a>
+        <a href="#embed">Widget Embed</a>
+        <a href="/admin" class="btn btn-outline">Admin Dashboard</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <span class="pill">Godase Consultancy Services (GCS) • Demo Integration</span>
+          <h1>Ideas Today.<br /><span class="grad">Technology Tomorrow.</span></h1>
+          <p style="color: var(--text); font-size: 17px; max-width: 580px;">
+            Explore how <strong>GODASE AI</strong> engages website visitors in Marathi, Hindi, and English,
+            answers strictly from verified GCS knowledge, conducts conversational project consultations,
+            and submits consent-verified leads directly to the GCS Admin Dashboard.
+          </p>
+          <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
+            <button type="button" class="btn btn-primary" onclick="openDemoWidget()">
+              Open GODASE AI Assistant →
+            </button>
+            <a href="/admin" class="btn btn-outline">Inspect Leads in Admin</a>
+          </div>
+        </div>
+
+        <aside class="demo-panel">
+          <h3>Live Demonstration Walkthrough</h3>
+          <ol>
+            <li>Click the bottom-right <strong>GODASE AI</strong> launcher (or switch to मराठी / हिंदी).</li>
+            <li>Ask: <em>"What services does Godase Consultancy offer?"</em> or <em>"सांगोला डाळिंब व्यवसायासाठी सॉफ्टवेअर हवे आहे."</em></li>
+            <li>Describe a project (e.g., 15 users, Excel registers, WhatsApp + UPI billing).</li>
+            <li>Review the generated <strong>11-section Structured Project Brief</strong>.</li>
+            <li>Check consent and submit your enquiry, then inspect it inside the Admin Dashboard!</li>
+          </ol>
+        </aside>
+      </section>
+
+      <section id="services" class="grid">
+        <article class="card">
+          <h3>Websites &amp; Mobile Apps</h3>
+          <p>Fast corporate and small-business sites, custom web apps, native iOS/Android, and Flutter builds with 100% source code ownership.</p>
+        </article>
+        <article class="card">
+          <h3>Custom Business Software</h3>
+          <p>Bespoke ERP, CRM, GST-ready billing, inventory, and supply chain platforms tailored to your workflow.</p>
+        </article>
+        <article class="card">
+          <h3>AI Chatbots &amp; RAG Systems</h3>
+          <p>Multilingual chatbots, Retrieval-Augmented Generation over your verified docs, and safe human handoff.</p>
+        </article>
+        <article id="sangola" class="card">
+          <h3>Sangola &amp; Regional Businesses</h3>
+          <p>Order, grading, and packing portals for pomegranate growers &amp; exporters, agri-input billing, and UPI catalogues.</p>
+        </article>
+      </section>
+
+      <section id="embed" class="grid">
+        <div class="card" style="grid-column: 1 / -1;">
+          <h3>Actual Host Integration Snippet (Shadow DOM Web Component)</h3>
+          <p style="margin-bottom: 12px;">
+            This demo page loads the compiled <code>widget.js</code> script below with complete CSS isolation inside Shadow DOM:
+          </p>
+          <pre class="snippet">&lt;script
+  src="/widget.js"
+  data-api-url="/api/v1"
+  data-company="godase"
+  data-lang="en"
+  data-demo="true"&gt;
+&lt;/script&gt;</pre>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      function openDemoWidget() {
+        const el = document.querySelector("godase-chat-widget");
+        if (el) el.setAttribute("data-open", "true");
+      }
+      // Allow local standalone preview against localhost:8000 if served outside Nginx
+      (function () {
+        const isLocalStatic = window.location.port === "4173" || window.location.port === "5500";
+        const apiBase = isLocalStatic ? "http://localhost:8000/api/v1" : "/api/v1";
+        const scriptSrc = isLocalStatic ? "/dist/widget.js" : "/widget.js";
+        const s = document.createElement("script");
+        s.src = scriptSrc;
+        s.setAttribute("data-api-url", apiBase);
+        s.setAttribute("data-company", "godase");
+        s.setAttribute("data-lang", "en");
+        s.setAttribute("data-demo", "true");
+        document.body.appendChild(s);
+      })();
+    </script>
+  </body>
+</html>

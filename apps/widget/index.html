@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GODASE AI Widget Preview</title>
+  </head>
+  <body style="background: #F4F4F6; min-height: 100vh; margin: 0; font-family: sans-serif; padding: 32px;">
+    <h1>GODASE AI Customer Widget Local Dev Preview</h1>
+    <p>The floating Shadow DOM widget is mounted at bottom-right.</p>
+    <godase-chat-widget
+      data-api-url="http://localhost:8000/api/v1"
+      data-company="godase"
+      data-lang="en"
+    ></godase-chat-widget>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
