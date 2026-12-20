@@ -141,7 +141,7 @@ def test_full_demo_widget_to_admin_e2e():
             dialog.get_by_role("button", name="Send message").click()
 
             # Step 4: Review Structured Project Brief & Submit Consent-Verified Lead
-            dialog.get_by_text("Structured Project Brief", exact=True).wait_for(timeout=10000)
+            dialog.get_by_text("Structured Project Brief", exact=True).last.wait_for(timeout=10000)
             dialog.get_by_role("button", name="Confirm Brief & Submit Enquiry").click()
 
             dialog.get_by_label("Full Name").fill("Anil Deshmukh E2E")

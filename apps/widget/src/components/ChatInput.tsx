@@ -1,18 +1,37 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { SendHorizontal } from "lucide-react";
+import type { SupportedLanguage } from "@godase-ai/shared-types";
 
 interface ChatInputProps {
   onSend: (text: string) => void;
   disabled?: boolean;
+  language?: SupportedLanguage;
   placeholder?: string;
 }
+
+const PLACEHOLDERS: Record<SupportedLanguage, string> = {
+  en: "Ask about GCS services, Sangola, or your project...",
+  mr: "GCS सेवा, सांगोला किंवा प्रोजेक्टबद्दल विचारा...",
+  hi: "GCS सेवाओं, सांगोला या प्रोजेक्ट के बारे में पूछें...",
+};
 
 export const ChatInput: React.FC<ChatInputProps> = ({
   onSend,
   disabled = false,
-  placeholder = "Ask about services, Sangola solutions, or your project...",
+  language = "en",
+  placeholder,
 }) => {
   const [value, setValue] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const nextHeight = Math.min(el.scrollHeight, 96);
+    el.style.height = `${Math.max(22, nextHeight)}px`;
+    el.style.overflowY = el.scrollHeight > 96 ? "auto" : "hidden";
+  }, [value]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,34 +41,37 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     setValue("");
   };
 
+  const resolvedPlaceholder = placeholder || PLACEHOLDERS[language] || PLACEHOLDERS.en;
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex items-end gap-2 border-t border-[#DCE5E4] bg-white px-3 py-2.5"
-    >
-      <textarea
-        rows={1}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            handleSubmit(e);
-          }
-        }}
-        placeholder={placeholder}
-        aria-label="Message GODASE AI"
-        className="max-h-24 min-h-[38px] flex-1 resize-none rounded-xl border border-[#DCE5E4] bg-[#F4F4F6] px-3 py-2 text-[13.5px] text-[#141413] placeholder:text-[#8B8F96] focus:border-[#00798C] focus:bg-white focus:outline-none disabled:opacity-60"
-      />
-      <button
-        type="submit"
-        disabled={disabled || !value.trim()}
-        aria-label="Send message"
-        className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-[#00798C] text-white transition hover:bg-[#00606F] disabled:cursor-not-allowed disabled:bg-[#DCE5E4] disabled:text-[#8B8F96]"
-      >
-        <SendHorizontal className="h-4 w-4" />
-      </button>
+    <form onSubmit={handleSubmit} className="bg-white px-3 pt-1.5 pb-1">
+      <div className="gcs-input-shell">
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSubmit(e);
+            }
+          }}
+          placeholder={resolvedPlaceholder}
+          aria-label="Message GODASE AI"
+          className="w-full flex-1 resize-none border-none bg-transparent py-1 text-[13px] leading-[1.4] text-[#141413] placeholder:text-[#7A878B] focus:outline-none disabled:opacity-60"
+          style={{ minHeight: "22px", maxHeight: "96px", overflowY: "hidden" }}
+        />
+        <button
+          type="submit"
+          disabled={disabled || !value.trim()}
+          aria-label="Send message"
+          className="gcs-send-btn"
+        >
+          <SendHorizontal className="h-4 w-4" />
+        </button>
+      </div>
     </form>
   );
 };

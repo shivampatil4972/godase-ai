@@ -71,6 +71,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
   const [language, setLanguage] = useState<SupportedLanguage>(defaultLanguage);
   const [sessionId, setSessionId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
+  const [suggestedActions, setSuggestedActions] = useState<string[]>([]);
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
@@ -107,6 +108,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
         const sess = await client.createSession(lang, isDemo);
         setSessionId(sess.id);
         setMessages([buildWelcomeMsg(cfg, lang, sess.id)]);
+        setSuggestedActions([]);
       } catch (err: unknown) {
         setErrorMessage(
           err instanceof Error ? err.message : "Could not connect to GODASE AI backend."
@@ -155,6 +157,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimisticUserMsg]);
+    setSuggestedActions([]);
     setIsSending(true);
     setStreamingContent("");
 
@@ -164,6 +167,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
       });
       setStreamingContent("");
       setMessages((prev) => [...prev, response.message]);
+      setSuggestedActions(response.suggested_actions || []);
 
       if (response.message.detected_language) {
         setLanguage(response.message.detected_language);
@@ -205,6 +209,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
       const nextSess = await client.resetSession(sessionId);
       setSessionId(nextSess.id);
       setMessages([buildWelcomeMsg(config, language, nextSess.id)]);
+      setSuggestedActions([]);
       setConsultation(null);
       setShowBriefReview(false);
       setShowLeadForm(false);
@@ -243,7 +248,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
   };
 
   return (
-    <div className="gcs-widget-root fixed right-4 bottom-4 z-[2147483000] flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
+    <div className="gcs-widget-root fixed right-3 bottom-3 z-[2147483000] flex flex-col items-end gap-2.5 sm:right-5 sm:bottom-5">
       {isOpen && (
         <ChatWindow
           chatbotName={config.chatbot_name}
@@ -255,6 +260,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
           suggestedQuestions={
             config.suggested_questions[language] || config.suggested_questions.en || []
           }
+          suggestedActions={suggestedActions}
           isLoadingSession={isLoadingSession}
           isSending={isSending}
           streamingContent={streamingContent}
@@ -274,6 +280,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
           onClose={() => setIsOpen(false)}
           onRate={handleRate}
           onApproveBrief={() => setShowLeadForm(true)}
+          onToggleLeadForm={() => setShowLeadForm((v) => !v)}
           onSubmitLead={handleSubmitLead}
           onDismissLeadForm={() => setShowLeadForm(false)}
           onRequestHandoff={handleRequestHandoff}

@@ -22,7 +22,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     <div
       role="group"
       aria-label="Select conversation language"
-      className="inline-flex items-center rounded-full bg-white/15 p-0.5 backdrop-blur-xs"
+      className="gcs-lang-pill"
     >
       {supported.map((lang) => {
         const active = value === lang;
@@ -32,11 +32,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             type="button"
             onClick={() => onChange(lang)}
             aria-pressed={active}
-            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-              active
-                ? "bg-[#FCC53D] text-[#141413] shadow-xs"
-                : "text-white/90 hover:bg-white/15"
-            }`}
+            className={active ? "gcs-lang-btn-active" : "gcs-lang-btn"}
           >
             {LABELS[lang]}
           </button>

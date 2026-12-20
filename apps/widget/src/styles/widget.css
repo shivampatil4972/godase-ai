@@ -4,34 +4,229 @@
   all: initial;
   font-family: "Manrope", "Inter", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #141413;
-  --gcs-teal: #00798C;
-  --gcs-teal-dark: #00606F;
-  --gcs-teal-bright: #00A5BE;
-  --gcs-teal-soft: #E3F6F8;
-  --gcs-gold: #FCC53D;
-  --gcs-gold-dark: #DE9C32;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  --gcs-obsidian: #0f2327;
+  --gcs-teal: #00798c;
+  --gcs-teal-dark: #005b69;
+  --gcs-teal-bright: #00a5be;
+  --gcs-teal-soft: #e6f5f7;
+  --gcs-gold: #fcc53d;
+  --gcs-gold-dark: #de9c32;
   --gcs-ink: #141413;
-  --gcs-canvas: #F4F4F6;
-  --gcs-text: #50504C;
-  --gcs-muted: #647477;
-  --gcs-line: #DCE5E4;
+  --gcs-canvas: #f5f7f8;
+  --gcs-text: #4b5558;
+  --gcs-muted: #6b767a;
+  --gcs-line: #d6e2e4;
+  --tw-border-style: solid;
+  --tw-shadow: 0 0 #0000;
 }
 
+.gcs-widget-root,
 .gcs-widget-root * {
   box-sizing: border-box;
   font-family: "Manrope", "Inter", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
+@keyframes gcsWindowEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes gcsBounce {
-  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
-  40% { transform: scale(1); opacity: 1; }
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes gcsPulseDot {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+  }
+}
+
+.gcs-window {
+  background: #ffffff;
+  border: 1px solid #cfe0e3;
+  border-radius: 22px;
+  box-shadow:
+    0 24px 64px -12px rgba(15, 35, 39, 0.28),
+    0 8px 24px -4px rgba(15, 35, 39, 0.12);
+  animation: gcsWindowEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gcs-header {
+  background: linear-gradient(135deg, #0f2327 0%, #005b69 52%, #00798c 100%);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gcs-header-emblem {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(252, 197, 61, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.gcs-online-dot {
+  background: #22c55e;
+  animation: gcsPulseDot 2.2s infinite;
+}
+
+.gcs-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.86);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.gcs-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.gcs-lang-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.gcs-lang-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gcs-lang-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.gcs-lang-btn-active {
+  border: none;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #141413;
+  background: #fcc53d;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+
+.gcs-launcher {
+  background: linear-gradient(135deg, #005b69 0%, #00798c 100%);
+  color: #ffffff;
+  border: 2px solid rgba(252, 197, 61, 0.65);
+  box-shadow:
+    0 14px 34px -6px rgba(0, 91, 105, 0.45),
+    0 4px 12px rgba(15, 35, 39, 0.16);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.gcs-launcher:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow:
+    0 18px 38px -6px rgba(0, 91, 105, 0.55),
+    0 6px 16px rgba(15, 35, 39, 0.2);
+}
+
+.gcs-bubble-user {
+  background: linear-gradient(135deg, #006677 0%, #00798c 100%);
+  color: #ffffff;
+  border-radius: 18px 18px 4px 18px;
+  box-shadow: 0 4px 14px -4px rgba(0, 96, 111, 0.35);
+}
+
+.gcs-bubble-assistant {
+  background: #ffffff;
+  color: #141413;
+  border: 1px solid #d9e5e7;
+  border-radius: 18px 18px 18px 4px;
+  box-shadow: 0 2px 10px -2px rgba(15, 35, 39, 0.06);
+}
+
+.gcs-input-shell {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 16px;
+  border: 1.5px solid #cfdce0;
+  background: #f5f7f8;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gcs-input-shell:focus-within {
+  border-color: #00798c;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(0, 121, 140, 0.12);
+}
+
+.gcs-send-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #006677 0%, #00798c 100%);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease, filter 0.14s ease;
+}
+
+.gcs-send-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.gcs-send-btn:disabled {
+  background: #d6e2e4;
+  color: #7c898d;
+  cursor: not-allowed;
 }
 
 .gcs-dot-1 { animation: gcsBounce 1.2s infinite ease-in-out 0s; }
 .gcs-dot-2 { animation: gcsBounce 1.2s infinite ease-in-out 0.18s; }
 .gcs-dot-3 { animation: gcsBounce 1.2s infinite ease-in-out 0.36s; }
 
-.gcs-scroll::-webkit-scrollbar { width: 6px; }
+.gcs-scroll::-webkit-scrollbar { width: 5px; }
 .gcs-scroll::-webkit-scrollbar-track { background: transparent; }
-.gcs-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
-.gcs-scroll::-webkit-scrollbar-thumb:hover { background: #00798C; }
+.gcs-scroll::-webkit-scrollbar-thumb { background: #c5d5d8; border-radius: 999px; }
+.gcs-scroll::-webkit-scrollbar-thumb:hover { background: #00798c; }

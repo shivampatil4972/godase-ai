@@ -14,6 +14,18 @@ class GodaseChatWidgetElement extends HTMLElement {
 
   connectedCallback() {
     if (!this.shadowRoot) {
+      // Hoist Tailwind v4 @property rules once into document.head because browsers
+      // ignore @property declarations inside Shadow DOM stylesheets.
+      if (typeof document !== "undefined" && !document.getElementById("godase-widget-tw-props")) {
+        const propRules = widgetCss.match(/@property\s+--[^{]+\{[^}]*\}/g);
+        if (propRules?.length) {
+          const headStyle = document.createElement("style");
+          headStyle.id = "godase-widget-tw-props";
+          headStyle.textContent = propRules.join("\n");
+          document.head.appendChild(headStyle);
+        }
+      }
+
       const shadow = this.attachShadow({ mode: "open" });
       const styleEl = document.createElement("style");
       styleEl.textContent = widgetCss;
