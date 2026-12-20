@@ -65,19 +65,28 @@ def _openai_embed(texts: list[str], dim: int) -> list[list[float]]:
 
 def _gemini_embed(texts: list[str], dim: int) -> list[list[float]]:
     settings = get_settings()
+    model_name = settings.gemini_embedding_model
     vectors: list[list[float]] = []
-    with httpx.Client(timeout=20.0) as client:
-        for t in texts:
+    with httpx.Client(timeout=25.0) as client:
+        for i in range(0, len(texts), 50):
+            batch = texts[i : i + 50]
             resp = client.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_embedding_model}:embedContent",
-                params={"key": settings.gemini_api_key},
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:batchEmbedContents",
+                headers={"x-goog-api-key": settings.gemini_api_key},
                 json={
-                    "content": {"parts": [{"text": t}]},
-                    "outputDimensionality": dim,
+                    "requests": [
+                        {
+                            "model": f"models/{model_name}",
+                            "content": {"parts": [{"text": t}]},
+                            "outputDimensionality": dim,
+                        }
+                        for t in batch
+                    ]
                 },
             )
             resp.raise_for_status()
-            vectors.append(resp.json()["embedding"]["values"])
+            for item in resp.json()["embeddings"]:
+                vectors.append(item["values"])
     return vectors
 
 

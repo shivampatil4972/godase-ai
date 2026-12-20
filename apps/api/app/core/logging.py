@@ -1,8 +1,17 @@
 import json
 import logging
+import re
 import sys
 from datetime import datetime, timezone
 from typing import Any
+
+_SECRET_URL_RE = re.compile(r"([?&]key=)[^&\s\"']+", re.IGNORECASE)
+_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
+
+
+def _redact_secrets(text: str) -> str:
+    text = _SECRET_URL_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_RE.sub(r"\1[REDACTED]", text)
 
 
 class StructuredJsonFormatter(logging.Formatter):
@@ -11,7 +20,7 @@ class StructuredJsonFormatter(logging.Formatter):
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": _redact_secrets(record.getMessage()),
         }
         extra_keys = (
             "request_id",
@@ -30,7 +39,7 @@ class StructuredJsonFormatter(logging.Formatter):
             if val is not None:
                 payload[key] = val
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = _redact_secrets(self.formatException(record.exc_info))
         return json.dumps(payload, ensure_ascii=False)
 
 
@@ -41,6 +50,7 @@ def configure_logging(level: str = "INFO") -> None:
     handler.setFormatter(StructuredJsonFormatter())
     root.handlers.clear()
     root.addHandler(handler)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> logging.Logger:

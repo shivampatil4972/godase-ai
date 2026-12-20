@@ -1,11 +1,14 @@
 from dataclasses import dataclass
+import logging
 import re
 
 import httpx
 
-from app.ai.prompts import build_system_prompt, format_rag_context
+from app.ai.prompts import LANGUAGE_NAMES, build_system_prompt, format_rag_context
 from app.core.config import get_settings
 from app.rag.pipeline import RetrievedPassage
+
+logger = logging.getLogger("godase_ai.providers")
 
 
 @dataclass
@@ -91,16 +94,23 @@ def _call_gemini_chat(
     with httpx.Client(timeout=25.0) as client:
         resp = client.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_chat_model}:generateContent",
-            params={"key": settings.gemini_api_key},
+            headers={"x-goog-api-key": settings.gemini_api_key},
             json={
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
                 "contents": contents,
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 650},
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 900},
             },
         )
         resp.raise_for_status()
         data = resp.json()
-        text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        parts = data["candidates"][0]["content"].get("parts", [])
+        text = "\n".join(
+            p["text"]
+            for p in parts
+            if isinstance(p, dict) and p.get("text") and not p.get("thought")
+        ).strip()
+        if not text:
+            text = " ".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
         usage = data.get("usageMetadata", {})
         return GenerationResult(
             text=text,
@@ -323,10 +333,12 @@ def generate_grounded_response(
     active = resolve_active_provider_name(provider_override)
     system_prompt = build_system_prompt(target_language)
     context_block = format_rag_context(passages)
+    lang_label = LANGUAGE_NAMES.get(target_language, "English")
     user_prompt = (
         f"VERIFIED GCS CONTEXT:\n{context_block}\n\n"
         f"DETECTED INTENT: {intent}\n"
-        f"CUSTOMER MESSAGE (respond in {target_language}): {user_message}"
+        f"REQUIRED RESPONSE LANGUAGE: {lang_label}\n"
+        f"CUSTOMER MESSAGE: {user_message}"
     )
 
     if active == "gemini":
@@ -334,15 +346,15 @@ def generate_grounded_response(
             return _call_gemini_chat(
                 system_prompt=system_prompt, user_prompt=user_prompt, history=history
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Gemini chat fallback to local_grounded: %s", type(exc).__name__)
     elif active == "openai":
         try:
             return _call_openai_chat(
                 system_prompt=system_prompt, user_prompt=user_prompt, history=history
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("OpenAI chat fallback to local_grounded: %s", type(exc).__name__)
 
     return _compose_local_grounded_answer(
         user_message=user_message,
