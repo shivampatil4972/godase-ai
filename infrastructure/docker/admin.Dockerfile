@@ -13,9 +13,12 @@ RUN npm --workspace=@godase-ai/admin run build
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=builder /workspace/apps/admin/.next/standalone ./
-COPY --from=builder /workspace/apps/admin/.next/static ./apps/admin/.next/static
-COPY --from=builder /workspace/apps/admin/public ./apps/admin/public
+RUN addgroup --system nextjs && adduser --system --ingroup nextjs nextjs
 
+COPY --from=builder --chown=nextjs:nextjs /workspace/apps/admin/.next/standalone ./
+COPY --from=builder --chown=nextjs:nextjs /workspace/apps/admin/.next/static ./apps/admin/.next/static
+COPY --from=builder --chown=nextjs:nextjs /workspace/apps/admin/public ./apps/admin/public
+
+USER nextjs
 EXPOSE 3000
 CMD ["node", "apps/admin/server.js"]

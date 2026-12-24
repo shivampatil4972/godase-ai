@@ -4,12 +4,20 @@ from typing import List
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+
+def _resolve_env_files() -> tuple[str, ...]:
+    files: list[str] = [".env"]
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / ".env"
+        if candidate.is_file() and str(candidate) not in files:
+            files.insert(0, str(candidate))
+            break
+    return tuple(files)
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(str(REPO_ROOT / ".env"), ".env"),
+        env_file=_resolve_env_files(),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -62,7 +70,7 @@ class Settings(BaseSettings):
 
     # CORS, Limits & Retention
     cors_allowed_origins: str = Field(
-        default="http://localhost:3000,http://localhost:4173,http://localhost:5173,http://localhost:8080",
+        default="http://localhost:3000,http://localhost:4173,http://127.0.0.1:4173,http://localhost:5173,http://localhost:8080",
         alias="CORS_ALLOWED_ORIGINS",
     )
     widget_allowed_origins: str = Field(default="*", alias="WIDGET_ALLOWED_ORIGINS")
@@ -76,6 +84,21 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    def validate_production_secrets(self) -> None:
+        if self.app_env.lower() != "production":
+            return
+        insecure = []
+        if "dev-only" in self.secret_key or len(self.secret_key) < 32:
+            insecure.append("SECRET_KEY")
+        if "dev-only" in self.session_token_secret or len(self.session_token_secret) < 32:
+            insecure.append("SESSION_TOKEN_SECRET")
+        if self.bootstrap_admin_password == "ChangeMe!DevOnly2026":
+            insecure.append("BOOTSTRAP_ADMIN_PASSWORD")
+        if insecure:
+            raise RuntimeError(
+                f"Refusing to boot in production with insecure default values for: {', '.join(insecure)}"
+            )
 
 
 @lru_cache
