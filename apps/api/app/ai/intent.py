@@ -101,17 +101,20 @@ def classify_intent(
     if _matches_any(expanded, PRICING_PATTERNS):
         return "pricing_inquiry", 0.89
 
-    # Keep active consultation context unless user explicitly asks company factual info
+    is_capability_question = bool(
+        re.match(r"^(can you|can gcs|do you|does gcs|what |how does|are you|who )\b", text.lower())
+    )
+
+    # Keep active consultation context unless user asks an explicit company/service question
     if consultation_active and (
         "brief" in expanded
         or "ब्रीफ" in expanded
-        or not _matches_any(expanded, COMPANY_INFO_PATTERNS)
+        or (
+            not _matches_any(expanded, COMPANY_INFO_PATTERNS)
+            and not (is_capability_question and _matches_any(expanded, SERVICE_INQUIRY_PATTERNS))
+        )
     ):
         return "project_consultation", 0.86
-
-    is_capability_question = bool(
-        re.match(r"^(can you|can gcs|do you|does gcs|what |how does|are you)\b", text.lower())
-    )
 
     if not is_capability_question and _matches_any(expanded, PROJECT_CONSULTATION_INIT_PATTERNS):
         return "project_consultation", 0.90

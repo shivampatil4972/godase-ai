@@ -189,15 +189,14 @@ VERIFIED_FAQS = [
 
 
 def resolve_kb_root() -> Path:
-    candidates = [
-        Path(__file__).resolve().parents[4] / "knowledge_base",
-        Path("/app/knowledge_base"),
-        Path.cwd() / "knowledge_base",
-    ]
-    for p in candidates:
-        if p.exists():
-            return p
-    return candidates[0]
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "knowledge_base"
+        if candidate.exists():
+            return candidate
+    for fallback in (Path("/app/knowledge_base"), Path.cwd() / "knowledge_base"):
+        if fallback.exists():
+            return fallback
+    return Path.cwd() / "knowledge_base"
 
 
 def bootstrap_system_data(db: Session, *, seed_demo_samples: bool = False) -> None:

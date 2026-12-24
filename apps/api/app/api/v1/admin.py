@@ -11,8 +11,19 @@ from sqlalchemy.orm import Session
 
 from app.ai.providers import get_provider_diagnostics
 from app.api.deps import get_current_admin, log_audit_event, require_permission
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import create_access_token, hash_password, revoke_token, verify_password
+from app.core.rate_limiter import rate_limiter
+from app.core.security import (
+    create_access_token,
+    extract_client_ip,
+    hash_password,
+    mask_ip,
+    revoke_token,
+    revoke_user_tokens,
+    sanitize_csv_cell,
+    verify_password,
+)
 from app.models.entities import (
     AdminUser,
     AuditLog,
@@ -48,6 +59,14 @@ bearer_scheme = HTTPBearer(auto_error=False)
 # --- Auth ---
 @router.post("/auth/login", response_model=AdminLoginResponse)
 def admin_login(payload: AdminLoginRequest, request: Request, db: Session = Depends(get_db)):
+    client_ip = mask_ip(extract_client_ip(request))
+    allowed, _ = rate_limiter.is_allowed(f"admin_login:{client_ip}", limit=15, window_seconds=60)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please wait a minute and try again.",
+        )
+
     user = db.scalar(select(AdminUser).where(AdminUser.email == str(payload.email).lower()))
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         log_audit_event(
@@ -179,42 +198,23 @@ def export_leads_csv(
     if not include_demo:
         stmt = stmt.where(Lead.is_demo.is_(False))
     leads = db.scalars(stmt.order_by(Lead.created_at.desc())).all()
-
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(
+    rows_data = [
         [
-            "ID",
-            "Full Name",
-            "Email",
-            "Phone",
-            "Business Category",
-            "Interested Service",
-            "Priority",
-            "Status",
-            "Consent Given",
-            "Is Demo",
-            "Created At",
-            "Project Description",
+            str(lead.id),
+            sanitize_csv_cell(lead.full_name),
+            sanitize_csv_cell(lead.email),
+            sanitize_csv_cell(lead.phone),
+            sanitize_csv_cell(lead.business_category),
+            sanitize_csv_cell(lead.interested_service),
+            sanitize_csv_cell(lead.priority),
+            sanitize_csv_cell(lead.status),
+            lead.consent_given,
+            lead.is_demo,
+            lead.created_at.isoformat(),
+            sanitize_csv_cell(lead.project_description),
         ]
-    )
-    for lead in leads:
-        writer.writerow(
-            [
-                str(lead.id),
-                lead.full_name,
-                lead.email,
-                lead.phone,
-                lead.business_category,
-                lead.interested_service,
-                lead.priority,
-                lead.status,
-                lead.consent_given,
-                lead.is_demo,
-                lead.created_at.isoformat(),
-                lead.project_description,
-            ]
-        )
+        for lead in leads
+    ]
 
     if request is not None:
         log_audit_event(
@@ -223,11 +223,37 @@ def export_leads_csv(
             actor=current_user,
             action="leads_exported_csv",
             resource_type="lead",
-            details={"count": len(leads), "include_demo": include_demo},
+            details={"count": len(rows_data), "include_demo": include_demo},
         )
-    buf.seek(0)
+
+    def _csv_rows():
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(
+            [
+                "ID",
+                "Full Name",
+                "Email",
+                "Phone",
+                "Business Category",
+                "Interested Service",
+                "Priority",
+                "Status",
+                "Consent Given",
+                "Is Demo",
+                "Created At",
+                "Project Description",
+            ]
+        )
+        yield out.getvalue()
+        for row in rows_data:
+            out.seek(0)
+            out.truncate(0)
+            writer.writerow(row)
+            yield out.getvalue()
+
     return StreamingResponse(
-        iter([buf.getvalue()]),
+        _csv_rows(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=godase_ai_leads.csv"},
     )
@@ -275,6 +301,16 @@ def update_lead(
     if not lead:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found.")
     updates = payload.model_dump(exclude_unset=True)
+    for required_field in ("status", "priority"):
+        if required_field in updates and updates[required_field] is None:
+            updates.pop(required_field)
+    if updates.get("assigned_to_id") is not None:
+        assignee = db.get(AdminUser, updates["assigned_to_id"])
+        if not assignee:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Assigned admin user not found.",
+            )
     for k, v in updates.items():
         setattr(lead, k, v)
     db.commit()
@@ -312,27 +348,37 @@ def list_conversations(
         stmt.order_by(ChatSession.updated_at.desc()).offset((page - 1) * page_size).limit(page_size)
     ).all()
 
-    items = []
-    for s in sessions:
-        msg_count = db.scalar(
-            select(func.count()).where(ChatMessage.session_id == s.id)
-        ) or 0
-        handoff = db.scalar(
-            select(HandoffRequest).where(HandoffRequest.session_id == s.id).limit(1)
-        )
-        items.append(
-            {
-                "id": str(s.id),
-                "visitor_id": s.visitor_id,
-                "language": s.language,
-                "summary": s.conversation_summary or "No summary yet",
-                "message_count": msg_count,
-                "handoff_status": handoff.status if handoff else None,
-                "is_demo": s.is_demo,
-                "created_at": s.created_at.isoformat(),
-                "updated_at": s.updated_at.isoformat(),
-            }
-        )
+    session_ids = [s.id for s in sessions]
+    msg_count_map: dict[uuid.UUID, int] = {}
+    handoff_status_map: dict[uuid.UUID, str] = {}
+    if session_ids:
+        for sid, cnt in db.execute(
+            select(ChatMessage.session_id, func.count(ChatMessage.id))
+            .where(ChatMessage.session_id.in_(session_ids))
+            .group_by(ChatMessage.session_id)
+        ).all():
+            msg_count_map[sid] = int(cnt)
+        for h_row in db.scalars(
+            select(HandoffRequest)
+            .where(HandoffRequest.session_id.in_(session_ids))
+            .order_by(HandoffRequest.created_at.desc())
+        ).all():
+            handoff_status_map.setdefault(h_row.session_id, h_row.status)
+
+    items = [
+        {
+            "id": str(s.id),
+            "visitor_id": s.visitor_id,
+            "language": s.language,
+            "summary": s.conversation_summary or "No summary yet",
+            "message_count": msg_count_map.get(s.id, 0),
+            "handoff_status": handoff_status_map.get(s.id),
+            "is_demo": s.is_demo,
+            "created_at": s.created_at.isoformat(),
+            "updated_at": s.updated_at.isoformat(),
+        }
+        for s in sessions
+    ]
     return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
@@ -412,6 +458,15 @@ def update_handoff(
     if not handoff:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Handoff request not found.")
     updates = payload.model_dump(exclude_unset=True)
+    if "status" in updates and updates["status"] is None:
+        updates.pop("status")
+    if updates.get("assigned_to_id") is not None:
+        assignee = db.get(AdminUser, updates["assigned_to_id"])
+        if not assignee:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Assigned admin user not found.",
+            )
     for k, v in updates.items():
         setattr(handoff, k, v)
     db.commit()
@@ -449,7 +504,23 @@ async def upload_document(
     current_user: AdminUser = Depends(require_permission("documents:write")),
     db: Session = Depends(get_db),
 ):
-    data = await file.read()
+    max_mb = get_settings().max_upload_size_mb
+    max_bytes = max_mb * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Uploaded file exceeds maximum allowed size of {max_mb} MB.",
+            )
+        chunks.append(chunk)
+    data = b"".join(chunks)
+
     try:
         doc, deduped = ingest_uploaded_file(
             db,
@@ -463,6 +534,11 @@ async def upload_document(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to parse or index uploaded document.",
+        ) from exc
 
     log_audit_event(
         db,
@@ -492,8 +568,13 @@ def add_website_document(
             verification_status=payload.verification_status,
             uploaded_by_id=current_user.id,
         )
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not fetch or index the provided website URL.",
+        ) from exc
 
     log_audit_event(
         db,
@@ -540,6 +621,11 @@ def toggle_knowledge_document(
     doc = db.get(KnowledgeDocument, doc_id)
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    if payload.is_active and doc.chunk_count <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot activate a document with zero indexed chunks; please reindex first.",
+        )
     doc.is_active = payload.is_active
     doc.status = "indexed" if payload.is_active else "inactive"
     db.commit()
@@ -628,7 +714,7 @@ def update_faq(
     faq = db.get(FAQ, faq_id)
     if not faq:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="FAQ not found.")
-    updates = payload.model_dump(exclude_unset=True)
+    updates = payload.model_dump(exclude_unset=True, exclude_none=True)
     for k, v in updates.items():
         setattr(faq, k, v)
     db.commit()
@@ -680,7 +766,8 @@ def get_admin_settings(
     widget_sec = db.get(SystemSetting, "widget_security")
     return {
         "widget_config": widget.value if widget else DEFAULT_WIDGET_CONFIG,
-        "ai_provider": (ai_prov.value if ai_prov else {"provider": "auto"}) | {"diagnostics": get_provider_diagnostics()},
+        "ai_provider": (ai_prov.value if ai_prov else {"provider": "auto"})
+        | {"diagnostics": get_provider_diagnostics(db)},
         "retention_policy": retention.value if retention else {"retention_days_analytics": 90, "retention_days_leads_chats": 540},
         "widget_security": widget_sec.value if widget_sec else {"allowed_origins": "*"},
     }
@@ -795,13 +882,30 @@ def update_admin_user(
     user = db.get(AdminUser, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin user not found.")
-    updates = payload.model_dump(exclude_unset=True)
+    updates = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if user.id == current_user.id:
+        if updates.get("is_active") is False:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot deactivate your own active admin account.",
+            )
+        if "role" in updates and updates["role"] != user.role:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot change your own admin role.",
+            )
+    invalidate_sessions = False
     if "password" in updates and updates["password"]:
         user.password_hash = hash_password(updates.pop("password"))
+        invalidate_sessions = True
+    if updates.get("is_active") is False or ("role" in updates and updates["role"] != user.role):
+        invalidate_sessions = True
     for k, v in updates.items():
         setattr(user, k, v)
     db.commit()
     db.refresh(user)
+    if invalidate_sessions:
+        revoke_user_tokens(str(user.id))
     log_audit_event(
         db,
         request=request,

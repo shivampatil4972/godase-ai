@@ -53,6 +53,7 @@ export interface ProjectBrief {
   technical_considerations: string[];
   integrations: string[];
   expected_users: string;
+  budget_range?: string | null;
   pending_questions: string[];
   confirmation_required_items: string[];
   recommended_next_action: string;

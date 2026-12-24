@@ -216,7 +216,10 @@ def expand_cross_lingual_query(query: str) -> str:
     q_lower = query.lower()
     expansions: list[str] = [query]
     for term, eng_equiv in CROSS_LINGUAL_GLOSSARY.items():
-        if term in q_lower:
+        if term.isascii():
+            if re.search(rf"\b{re.escape(term)}\b", q_lower):
+                expansions.append(eng_equiv)
+        elif term in q_lower:
             expansions.append(eng_equiv)
     # Also normalize punctuation for clean tokenization
     return " ".join(expansions)

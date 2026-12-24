@@ -37,12 +37,26 @@ class AdminUserCreateRequest(BaseModel):
             raise ValueError("Invalid email format.")
         return val
 
+    @field_validator("password")
+    @classmethod
+    def validate_password_strength(cls, v: str) -> str:
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+            raise ValueError("Password must include both letters and numbers.")
+        return v
+
 
 class AdminUserUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=150)
     role: AdminRole | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=200)
+
+    @field_validator("password")
+    @classmethod
+    def validate_optional_password_strength(cls, v: str | None) -> str | None:
+        if v is not None and (not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v)):
+            raise ValueError("Password must include both letters and numbers.")
+        return v
 
 
 class AdminUserResponse(BaseModel):
