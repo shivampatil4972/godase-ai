@@ -37,7 +37,7 @@ flowchart LR
 ### Module A: Customer Chat Widget (`apps/widget`)
 - Built with **React 19, TypeScript, Vite, Tailwind CSS, Lucide icons**, compiled into a standalone **Web Component (`<godase-chat-widget>`)** using **Shadow DOM** (`attachShadow({ mode: 'open' })`).
 - Complete style isolation from any host website (zero CSS leakage into or out of the widget).
-- Exposed via an integration script (`widget.js`) configured through `data-api-url`, `data-company`, `data-theme`, `data-position`, and `data-lang` attributes.
+- Exposed via an integration script (`widget.js`) configured through `data-api-url`, `data-company`, `data-lang`, `data-demo`, and `data-open` attributes.
 - Supports English, Marathi (`मराठी`), and Hindi (`हिंदी`), SSE token streaming, quick replies, retry on error, feedback thumbs, maximize/minimize, keyboard navigation (`Escape`, `Tab`, `Enter`), and interactive Project Brief review + Consent Lead Submission cards.
 
 ### Module B: AI Backend & Conversation Engine (`apps/api`)
@@ -55,11 +55,11 @@ flowchart LR
 ### Module C: Admin Dashboard (`apps/admin`)
 - Built with **Next.js (App Router), TypeScript, Tailwind CSS, Lucide icons**.
 - Role-Based Access Control (`super_admin`, `manager`, `support_agent`, `knowledge_manager`) enforced by backend JWT + RBAC dependencies on every endpoint.
-- Modules: Overview KPIs (derived strictly from DB), Lead Management & CSV Export, Conversation Inspector, Knowledge Document Upload/Reindex/Toggle, Multilingual FAQ Manager, Database-Backed Analytics, Handoff Escalation Queue, Settings & Admin User Management.
+- Modules: Overview KPIs (derived strictly from DB), Lead Management & CSV Export, Conversation Inspector, Knowledge Document Upload/Reindex/Toggle, Multilingual FAQ Manager, Database-Backed Analytics, Handoff Escalation Queue, Settings, Security Audit Logs (`/audit-logs`), and Admin User Management.
 
 ### Module D: Knowledge Management Pipeline (`apps/api/app/rag`)
-- Supports Markdown, PDF (`pypdf`), DOCX (`python-docx`), and controlled website URL ingestion (with SSRF validation blocking private/loopback network ranges).
-- Normalizes text, strips redundant boilerplate, deduplicates via SHA-256 content hashes, performs heading-aware semantic chunking with overlap, generates 384-dimensional embeddings, stores chunks & vectors in `pgvector`, and indexes full-text search vectors (`tsvector`).
+- Supports Markdown, PDF (`pypdf` with page caps & header validation), DOCX (`python-docx` with XML ZIP size limits), and controlled website URL ingestion (SSRF validation with `follow_redirects=False` hop validation and 2 MB stream cap blocking private/loopback ranges).
+- Normalizes text, flags prompt-injection payloads inside ingested documents, deduplicates via SHA-256 content hashes, performs heading-aware semantic chunking with overlap, generates 384-dimensional embeddings (`local_grounded` hash/hybrid or Gemini/OpenAI honoring live Admin `ai_provider` settings), stores chunks & vectors in `pgvector`, and runs SQL `<=>` + `tsvector` candidate filtering on PostgreSQL.
 
 ---
 

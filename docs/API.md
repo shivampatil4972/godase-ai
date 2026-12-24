@@ -18,15 +18,15 @@
 
 ## 2. Customer Chat & Engagement Endpoints
 
-| Method | Endpoint | Rate Limit | Description |
+| Method | Endpoint | Rate Limit / Origin | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/chat/sessions` | — | Create isolated chat session (`preferred_language`, `origin`, `is_demo`) |
+| `POST` | `/api/v1/chat/sessions` | `RATE_LIMIT_LEAD_PER_MINUTE` + Allowed Origin | Create isolated chat session (`preferred_language`, `origin`, `is_demo`) |
 | `GET` | `/api/v1/chat/sessions/{id}/messages` | — | Fetch messages strictly for `session_id` |
-| `POST` | `/api/v1/chat/sessions/{id}/reset` | — | Reset/start fresh session preserving language preference |
-| `POST` | `/api/v1/chat/messages` | `RATE_LIMIT_CHAT_PER_MINUTE` | Process message through language detect, intent, RAG, consultant, and safety checks; supports `stream: true` SSE |
-| `POST` | `/api/v1/leads` | `RATE_LIMIT_LEAD_PER_MINUTE` | Persist consent-verified lead (`consent_given: true` required), deduplicate 24h window, apply HIGH/MEDIUM/LOW rules |
-| `POST` | `/api/v1/handoff` | — | Create `HandoffRequest` with conversation summary & honest `notification_dispatched` status |
-| `POST` | `/api/v1/feedback` | — | Record `up` / `down` message helpfulness feedback |
+| `POST` | `/api/v1/chat/sessions/{id}/reset` | `RATE_LIMIT_LEAD_PER_MINUTE` + Allowed Origin | Reset/start fresh session preserving language preference |
+| `POST` | `/api/v1/chat/messages` | `RATE_LIMIT_CHAT_PER_MINUTE` + Allowed Origin | Process message through language detect, intent, RAG, consultant, and safety checks; supports `stream: true` SSE |
+| `POST` | `/api/v1/leads` | `RATE_LIMIT_LEAD_PER_MINUTE` + Allowed Origin | Persist consent-verified lead (`consent_given: true` required), deduplicate 24h normalized-phone/email window, apply HIGH/MEDIUM/LOW rules |
+| `POST` | `/api/v1/handoff` | `RATE_LIMIT_LEAD_PER_MINUTE` + Allowed Origin | Create `HandoffRequest` (validates optional `lead_id`, SSRF-checked webhook if configured) & honest `notification_dispatched` status |
+| `POST` | `/api/v1/feedback` | `RATE_LIMIT_CHAT_PER_MINUTE` + Allowed Origin | Record `up` / `down` message helpfulness feedback |
 
 ---
 
@@ -34,15 +34,15 @@
 
 | Method | Endpoint | Required Permission | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/admin/auth/login` | Public | Authenticate admin user, return JWT Bearer token |
-| `POST` | `/api/v1/admin/auth/logout` | Authenticated | Revoke JWT `jti` and record audit log |
+| `POST` | `/api/v1/admin/auth/login` | Public (`15/min` per IP) | Authenticate admin user, return JWT Bearer token |
+| `POST` | `/api/v1/admin/auth/logout` | Authenticated | Revoke JWT `jti` (stored in Redis or memory blacklist) and record audit log |
 | `GET` | `/api/v1/admin/auth/me` | Authenticated | Return active user profile and role |
 | `GET` | `/api/v1/admin/dashboard` | `dashboard:read` | Real DB-backed KPI overview (`?include_demo=false\|true`) |
 | `GET` | `/api/v1/admin/leads` | `leads:read` | Search, filter (`status`, `priority`, `include_demo`), paginate leads |
 | `GET` | `/api/v1/admin/leads/{id}` | `leads:read` | Lead detail + structured brief + linked conversation history |
-| `PATCH` | `/api/v1/admin/leads/{id}` | `leads:write` | Update lead status, priority, assignee, internal notes |
-| `GET` | `/api/v1/admin/leads/export` | `leads:export` | Export CSV (`super_admin` and `manager` only) |
-| `GET` | `/api/v1/admin/conversations` | `conversations:read` | List sessions with language, summary, and handoff status |
+| `PATCH` | `/api/v1/admin/leads/{id}` | `leads:write` | Update lead status, priority, assignee UUID, internal notes |
+| `GET` | `/api/v1/admin/leads/export` | `leads:export` | Stream formula-sanitized CSV export (`super_admin` and `manager` only) |
+| `GET` | `/api/v1/admin/conversations` | `conversations:read` | Paginated session list (`page`, `page_size`) with language, summary, and handoff status |
 | `GET` | `/api/v1/admin/conversations/{id}` | `conversations:read` | Full message transcript, intents, confidence, and sources |
 | `GET` | `/api/v1/admin/handoffs` | `handoffs:read` | List human escalation queue |
 | `PATCH` | `/api/v1/admin/handoffs/{id}` | `handoffs:write` | Update escalation status and resolution notes |
