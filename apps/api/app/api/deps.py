@@ -1,4 +1,5 @@
-from typing import Callable
+from datetime import datetime
+from typing import Any, Callable
 import uuid
 
 from fastapi import Depends, HTTPException, Request, status
@@ -6,11 +7,28 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import decode_access_token, has_permission, mask_ip
-from app.models.entities import AdminUser, AuditLog
+from app.core.security import (
+    decode_access_token,
+    extract_client_ip,
+    has_permission,
+    is_widget_origin_allowed,
+    mask_ip,
+)
+from app.models.entities import AdminUser, AuditLog, SystemSetting
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, (uuid.UUID, datetime)):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 def get_current_admin(
@@ -52,6 +70,24 @@ def require_permission(*permissions: str) -> Callable:
     return _dependency
 
 
+def verify_widget_origin(request: Request, db: Session = Depends(get_db)) -> None:
+    """Enforces allowed widget origins configured via SystemSetting('widget_security') or .env."""
+    settings = get_settings()
+    ws = db.get(SystemSetting, "widget_security")
+    raw_origins = (
+        str(ws.value.get("allowed_origins"))
+        if ws and isinstance(ws.value, dict) and ws.value.get("allowed_origins")
+        else settings.widget_allowed_origins
+    )
+    origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+    origin_hdr = request.headers.get("x-widget-origin") or request.headers.get("origin")
+    if not is_widget_origin_allowed(origin_hdr, origins):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Widget origin is not authorized.",
+        )
+
+
 def log_audit_event(
     db: Session,
     *,
@@ -62,7 +98,7 @@ def log_audit_event(
     resource_id: str = "",
     details: dict | None = None,
 ) -> None:
-    client_ip = request.client.host if request.client else None
+    client_ip = extract_client_ip(request)
     db.add(
         AuditLog(
             actor_id=actor.id if actor else None,
@@ -71,7 +107,7 @@ def log_audit_event(
             action=action,
             resource_type=resource_type,
             resource_id=resource_id,
-            details=details or {},
+            details=_json_safe(details or {}),
             ip_masked=mask_ip(client_ip),
             request_id=getattr(request.state, "request_id", None),
         )

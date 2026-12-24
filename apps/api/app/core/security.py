@@ -3,13 +3,15 @@ import hashlib
 import ipaddress
 import re
 import socket
-from typing import Iterable
+from typing import Any, Iterable
 from urllib.parse import urlparse
 import uuid
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from fastapi import Request
 import jwt
+import redis
 
 from app.core.config import get_settings
 
@@ -88,6 +90,16 @@ PROMPT_INJECTION_PATTERNS = [
 ]
 
 REVOKED_TOKENS: dict[str, float] = {}
+_REVOKED_USERS_BEFORE: dict[str, float] = {}
+
+
+def _redis_token_client() -> redis.Redis | None:
+    try:
+        client = redis.from_url(get_settings().redis_url, decode_responses=True, socket_timeout=0.35)
+        client.ping()
+        return client
+    except Exception:
+        return None
 
 
 def hash_password(password: str) -> str:
@@ -121,18 +133,46 @@ def create_access_token(user_id: str, email: str, role: str) -> tuple[str, int]:
     return token, settings.access_token_expire_minutes * 60
 
 
+def _prune_revoked_tokens() -> None:
+    now_ts = datetime.now(timezone.utc).timestamp()
+    expired = [k for k, v in REVOKED_TOKENS.items() if v <= now_ts]
+    for k in expired:
+        REVOKED_TOKENS.pop(k, None)
+
+
 def decode_access_token(token: str) -> dict:
     settings = get_settings()
     payload = jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm])
+    now_ts = datetime.now(timezone.utc).timestamp()
     jti = payload.get("jti")
-    if jti and jti in REVOKED_TOKENS:
-        if REVOKED_TOKENS[jti] > datetime.now(timezone.utc).timestamp():
-            raise jwt.InvalidTokenError("Token has been revoked")
-        REVOKED_TOKENS.pop(jti, None)
+    sub = str(payload.get("sub") or "")
+    iat = float(payload.get("iat") or 0)
+
+    if sub and sub in _REVOKED_USERS_BEFORE and iat < _REVOKED_USERS_BEFORE[sub]:
+        raise jwt.InvalidTokenError("User session invalidated")
+
+    if jti:
+        if jti in REVOKED_TOKENS:
+            if REVOKED_TOKENS[jti] > now_ts:
+                raise jwt.InvalidTokenError("Token has been revoked")
+            REVOKED_TOKENS.pop(jti, None)
+
+        r = _redis_token_client()
+        if r is not None:
+            try:
+                if r.exists(f"revoked_jti:{jti}"):
+                    raise jwt.InvalidTokenError("Token has been revoked")
+                if sub:
+                    cut = r.get(f"revoked_user_before:{sub}")
+                    if cut and iat < float(cut):
+                        raise jwt.InvalidTokenError("User session invalidated")
+            finally:
+                r.close()
     return payload
 
 
 def revoke_token(token: str) -> None:
+    _prune_revoked_tokens()
     try:
         settings = get_settings()
         payload = jwt.decode(
@@ -145,8 +185,27 @@ def revoke_token(token: str) -> None:
         exp = float(payload.get("exp", 0))
         if jti:
             REVOKED_TOKENS[jti] = exp
+            ttl = max(60, int(exp - datetime.now(timezone.utc).timestamp()))
+            r = _redis_token_client()
+            if r is not None:
+                try:
+                    r.setex(f"revoked_jti:{jti}", ttl, "1")
+                finally:
+                    r.close()
     except Exception:
         pass
+
+
+def revoke_user_tokens(user_id: str) -> None:
+    now_ts = datetime.now(timezone.utc).timestamp()
+    _REVOKED_USERS_BEFORE[user_id] = now_ts
+    r = _redis_token_client()
+    if r is not None:
+        try:
+            ttl = get_settings().access_token_expire_minutes * 60 + 60
+            r.setex(f"revoked_user_before:{user_id}", ttl, str(now_ts))
+        finally:
+            r.close()
 
 
 def has_permission(role: str, required: str | Iterable[str]) -> bool:
@@ -154,6 +213,18 @@ def has_permission(role: str, required: str | Iterable[str]) -> bool:
     if isinstance(required, str):
         return required in perms
     return all(r in perms for r in required)
+
+
+def extract_client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        first = xff.split(",")[0].strip()
+        if first:
+            return first
+    xri = request.headers.get("x-real-ip")
+    if xri and xri.strip():
+        return xri.strip()
+    return request.client.host if request.client else "unknown"
 
 
 def mask_ip(ip_addr: str | None) -> str:
@@ -164,7 +235,8 @@ def mask_ip(ip_addr: str | None) -> str:
         if isinstance(ip_obj, ipaddress.IPv4Address):
             parts = str(ip_obj).split(".")
             return f"{parts[0]}.{parts[1]}.{parts[2]}.0"
-        return str(ip_obj)[:12] + "::masked"
+        net = ipaddress.IPv6Network(f"{ip_obj}/48", strict=False)
+        return f"{net.network_address}/48"
     except ValueError:
         return "masked"
 
@@ -178,9 +250,23 @@ def detect_prompt_injection(text: str) -> tuple[bool, list[str]]:
 
 
 def sanitize_output_text(text: str) -> str:
-    cleaned = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", text, flags=re.I | re.S)
-    cleaned = re.sub(r"\bon\w+\s*=\s*['\"][^'\"]*['\"]", "", cleaned, flags=re.I)
+    cleaned = re.sub(
+        r"<\s*(script|iframe|object|embed|svg)\b[^>]*>.*?<\s*/\s*\1\s*>",
+        "",
+        text,
+        flags=re.I | re.S,
+    )
+    cleaned = re.sub(r"<\s*(script|iframe|object|embed)\b[^>]*>", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\bon\w+\s*=\s*(['\"]).*?\1", "", cleaned, flags=re.I | re.S)
+    cleaned = re.sub(r"javascript\s*:", "", cleaned, flags=re.I)
     return cleaned.strip()
+
+
+def sanitize_csv_cell(value: Any) -> str:
+    s = "" if value is None else str(value)
+    if s.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return f"'{s}"
+    return s
 
 
 def validate_safe_external_url(url: str) -> str:
@@ -190,7 +276,11 @@ def validate_safe_external_url(url: str) -> str:
     if not parsed.hostname:
         raise ValueError("URL must include a valid hostname.")
     hostname = parsed.hostname.lower()
-    if hostname in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or hostname.endswith(".local"):
+    if (
+        hostname in {"localhost", "127.0.0.1", "0.0.0.0", "::1", "postgres", "redis", "api", "admin"}
+        or hostname.endswith(".local")
+        or hostname.endswith(".internal")
+    ):
         raise ValueError("Internal or loopback hostnames are blocked.")
     try:
         infos = socket.getaddrinfo(hostname, None)
@@ -212,3 +302,13 @@ def validate_safe_external_url(url: str) -> str:
 
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def is_widget_origin_allowed(origin_header: str | None, configured_origins: list[str]) -> bool:
+    if not configured_origins or "*" in configured_origins:
+        return True
+    if not origin_header:
+        return True
+    parsed = urlparse(origin_header.strip())
+    normalized = f"{parsed.scheme}://{parsed.netloc}".lower() if parsed.scheme and parsed.netloc else origin_header.strip().lower()
+    return normalized in {o.strip().lower().rstrip("/") for o in configured_origins if o.strip()}

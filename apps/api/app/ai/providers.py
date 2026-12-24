@@ -19,13 +19,20 @@ class GenerationResult:
     tokens_output: int
 
 
-def get_provider_diagnostics() -> dict:
+def get_provider_diagnostics(db=None) -> dict:
     settings = get_settings()
+    configured_mode = settings.ai_provider
+    if db is not None:
+        from app.models.entities import SystemSetting
+
+        row = db.get(SystemSetting, "ai_provider")
+        if row and isinstance(row.value, dict) and row.value.get("provider"):
+            configured_mode = str(row.value["provider"])
     return {
-        "configured_mode": settings.ai_provider,
+        "configured_mode": configured_mode,
         "gemini_configured": bool(settings.gemini_api_key.strip()),
         "openai_configured": bool(settings.openai_api_key.strip()),
-        "active_provider": resolve_active_provider_name(),
+        "active_provider": resolve_active_provider_name(configured_mode),
     }
 
 
@@ -257,14 +264,13 @@ def _compose_local_grounded_answer(
     if target_language == "mr":
         intro = "Godase Consultancy Services (GCS) च्या सत्यापित माहितीनुसार:"
         outro = f"स्रोत: {source_urls}\nआपल्या प्रोजेक्टच्या गरजेनुसार सविस्तर चर्चा करायची असल्यास मला सांगा!"
-        # Add concise Marathi summary cues matching verified content
         mr_note = _marathi_summary_hint(user_message, body_en)
-        text = f"{intro}\n\n{mr_note}\n\n(Verified English Details: {body_en})\n\n{outro}"
+        text = f"{intro}\n\n{mr_note}\n\n**Verified English Reference:**\n{body_en}\n\n{outro}"
     elif target_language == "hi":
         intro = "Godase Consultancy Services (GCS) की सत्यापित जानकारी के अनुसार:"
         outro = f"स्रोत: {source_urls}\nयदि आप अपने प्रोजेक्ट की आवश्यकताओं पर चर्चा करना चाहते हैं, तो कृपया बताएं!"
         hi_note = _hindi_summary_hint(user_message, body_en)
-        text = f"{intro}\n\n{hi_note}\n\n(Verified English Details: {body_en})\n\n{outro}"
+        text = f"{intro}\n\n{hi_note}\n\n**Verified English Reference:**\n{body_en}\n\n{outro}"
     else:
         text = (
             f"Based on verified Godase Consultancy Services (GCS) documentation:\n\n"

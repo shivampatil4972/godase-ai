@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 import redis
@@ -35,15 +36,23 @@ def readiness_check(db: Session = Depends(get_db)):
         db_ok = False
 
     redis_ok = False
+    r = None
     try:
         r = redis.from_url(settings.redis_url, socket_timeout=0.5)
         redis_ok = bool(r.ping())
     except Exception:
         redis_ok = False
+    finally:
+        if r is not None:
+            try:
+                r.close()
+            except Exception:
+                pass
 
-    return {
+    payload = {
         "status": "ready" if db_ok else "degraded",
         "database": {"connected": db_ok, "dialect": dialect, "pgvector": pgvector_ok},
         "redis": {"connected": redis_ok},
-        "ai_provider": get_provider_diagnostics(),
+        "ai_provider": get_provider_diagnostics(db),
     }
+    return JSONResponse(status_code=200 if db_ok else 503, content=payload)

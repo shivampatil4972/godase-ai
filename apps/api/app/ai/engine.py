@@ -4,7 +4,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai.consultant import handle_consultation_turn
+from app.ai.consultant import handle_consultation_turn, missing_consultation_slots
 from app.ai.intent import classify_intent
 from app.ai.language import detect_language
 from app.ai.providers import generate_grounded_response
@@ -235,10 +235,11 @@ def process_chat_message(
             )
 
         if consultation_state.get("active"):
+            collected = consultation_state.get("collected_fields", {})
             consultation_dto = ConsultationProgressSchema(
                 active=True,
-                collected_fields=consultation_state.get("collected_fields", {}),
-                missing_fields=[],
+                collected_fields=collected,
+                missing_fields=missing_consultation_slots(collected),
                 ready_for_brief=bool(consultation_state.get("ready_for_brief")),
                 brief=(
                     ProjectBriefSchema(**consultation_state["brief"])

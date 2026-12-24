@@ -220,7 +220,7 @@ class KnowledgeDocument(Base):
             name="ck_knowledge_documents_source_type",
         ),
         CheckConstraint(
-            "verification_status IN ('verified', 'confirmation_required', 'draft')",
+            "verification_status IN ('verified', 'confirmation_required', 'company_submitted', 'draft')",
             name="ck_knowledge_documents_verification",
         ),
         CheckConstraint(

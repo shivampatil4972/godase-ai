@@ -51,6 +51,7 @@ class ProjectBriefSchema(BaseModel):
     technical_considerations: list[str]
     integrations: list[str]
     expected_users: str
+    budget_range: str | None = None
     pending_questions: list[str]
     confirmation_required_items: list[str]
     recommended_next_action: str

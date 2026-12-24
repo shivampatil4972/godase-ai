@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ChatMessageDTO,
   ConsultationProgress,
@@ -46,7 +46,7 @@ const FALLBACK_CONFIG: WidgetConfig = {
     ],
   },
   supported_languages: ["en", "mr", "hi"],
-  prototype_disclaimer: "GODASE AI Prototype",
+  prototype_disclaimer: "GODASE AI Prototype • Grounded in verified GCS data",
 };
 
 export interface WidgetAppProps {
@@ -79,12 +79,43 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
   const [lastFailedInput, setLastFailedInput] = useState<string | null>(null);
   const [consultation, setConsultation] = useState<ConsultationProgress | null>(null);
   const [showBriefReview, setShowBriefReview] = useState(false);
+  const [briefReviewed, setBriefReviewed] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
   const [handoffRecommended, setHandoffRecommended] = useState(false);
   const [handoffReceipt, setHandoffReceipt] = useState<{
     id: string;
     notification_dispatched: boolean;
   } | null>(null);
+
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (defaultOpen) {
+      setIsOpen(true);
+    }
+  }, [defaultOpen]);
+
+  useEffect(() => {
+    if (defaultLanguage) {
+      setLanguage(defaultLanguage);
+    }
+  }, [defaultLanguage]);
+
+  useEffect(() => {
+    client
+      .getWidgetConfig()
+      .then((cfg) => setConfig(cfg))
+      .catch(() => {
+        // Keep fallback config cleanly if offline before opening
+      });
+  }, [client]);
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
 
   const buildWelcomeMsg = useCallback(
     (cfg: WidgetConfig, lang: SupportedLanguage, sid: string): ChatMessageDTO => ({
@@ -102,6 +133,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
     async (lang: SupportedLanguage) => {
       setIsLoadingSession(true);
       setErrorMessage(null);
+      setLastFailedInput(null);
       try {
         const cfg = await client.getWidgetConfig().catch(() => FALLBACK_CONFIG);
         setConfig(cfg);
@@ -121,20 +153,25 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
   );
 
   useEffect(() => {
-    if (isOpen && !sessionId && !isLoadingSession) {
+    if (isOpen && !sessionId && !isLoadingSession && !errorMessage) {
       void initSession(language);
     }
-  }, [isOpen, sessionId, isLoadingSession, initSession, language]);
+  }, [isOpen, sessionId, isLoadingSession, errorMessage, initSession, language]);
+
+  const handleClose = useCallback(() => {
+    setIsOpen(false);
+    setTimeout(() => launcherRef.current?.focus(), 0);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen) {
-        setIsOpen(false);
+        handleClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, handleClose]);
 
   const handleLanguageChange = (newLang: SupportedLanguage) => {
     setLanguage(newLang);
@@ -148,8 +185,9 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
     setErrorMessage(null);
     setLastFailedInput(null);
 
+    const optId = `user-${Date.now()}`;
     const optimisticUserMsg: ChatMessageDTO = {
-      id: `user-${Date.now()}`,
+      id: optId,
       session_id: sessionId,
       role: "user",
       content: text,
@@ -161,10 +199,20 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
     setIsSending(true);
     setStreamingContent("");
 
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
     try {
-      const response = await client.sendMessageStream(sessionId, text, language, (chunk) => {
-        setStreamingContent((prev) => prev + chunk);
-      });
+      const response = await client.sendMessageStream(
+        sessionId,
+        text,
+        language,
+        (chunk) => {
+          setStreamingContent((prev) => prev + chunk);
+        },
+        controller.signal
+      );
       setStreamingContent("");
       setMessages((prev) => [...prev, response.message]);
       setSuggestedActions(response.suggested_actions || []);
@@ -189,6 +237,12 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
       }
     } catch (err: unknown) {
       setStreamingContent("");
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setMessages((prev) => prev.filter((m) => m.id !== optId));
+        return;
+      }
+      // Remove orphaned optimistic message cleanly so Retry does not create duplicate bubbles
+      setMessages((prev) => prev.filter((m) => m.id !== optId));
       setLastFailedInput(text);
       setErrorMessage(
         err instanceof Error ? err.message : "Network error while contacting GODASE AI."
@@ -198,7 +252,20 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
     }
   };
 
+  const handleRetryLast = () => {
+    if (!sessionId) {
+      void initSession(language);
+      return;
+    }
+    if (lastFailedInput) {
+      void handleSendMessage(lastFailedInput);
+    }
+  };
+
   const handleReset = async () => {
+    streamAbortRef.current?.abort();
+    setLastFailedInput(null);
+    setBriefReviewed(false);
     if (!sessionId) {
       await initSession(language);
       return;
@@ -253,6 +320,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
         <ChatWindow
           chatbotName={config.chatbot_name}
           tagline={config.tagline}
+          disclaimer={config.prototype_disclaimer}
           sessionId={sessionId}
           language={language}
           supportedLanguages={config.supported_languages}
@@ -267,6 +335,7 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
           errorMessage={errorMessage}
           consultation={consultation}
           showBriefReview={showBriefReview}
+          briefReviewed={briefReviewed}
           showLeadForm={showLeadForm}
           handoffRecommended={handoffRecommended}
           handoffReceipt={handoffReceipt}
@@ -274,12 +343,15 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
           isMaximized={isMaximized}
           onLanguageChange={handleLanguageChange}
           onSendMessage={handleSendMessage}
-          onRetryLast={() => lastFailedInput && void handleSendMessage(lastFailedInput)}
+          onRetryLast={handleRetryLast}
           onReset={handleReset}
           onToggleMaximize={() => setIsMaximized((m) => !m)}
-          onClose={() => setIsOpen(false)}
+          onClose={handleClose}
           onRate={handleRate}
-          onApproveBrief={() => setShowLeadForm(true)}
+          onApproveBrief={() => {
+            setBriefReviewed(true);
+            setShowLeadForm(true);
+          }}
           onToggleLeadForm={() => setShowLeadForm((v) => !v)}
           onSubmitLead={handleSubmitLead}
           onDismissLeadForm={() => setShowLeadForm(false)}
@@ -288,10 +360,12 @@ export const WidgetApp: React.FC<WidgetAppProps> = ({
       )}
 
       <ChatLauncher
+        ref={launcherRef}
         isOpen={isOpen}
-        onToggle={() => setIsOpen((o) => !o)}
+        onToggle={() => (isOpen ? handleClose() : setIsOpen(true))}
         unreadHint={!isOpen && messages.length === 0}
         chatbotName={config.chatbot_name}
+        tagline={config.tagline}
       />
     </div>
   );

@@ -130,19 +130,19 @@ def extract_slots_from_message(
     if "business_overview" not in slots and len(text.split()) >= 5:
         slots["business_overview"] = text[:280]
 
-    # Desired solution detection
+    # Desired solution detection (word boundaries prevent "ai" matching "email"/"retail")
     if "desired_solution" not in slots:
         sol_parts = []
-        if any(k in expanded for k in ["website", "portal", "web app", "web application", "वेबसाइट"]):
-            sol_parts.append("Business Website / Web Portal")
-        if any(k in expanded for k in ["mobile app", "android", "ios", "flutter", "अ‍ॅप", "ऐप"]):
-            sol_parts.append("Mobile Application (iOS/Android)")
-        if any(k in expanded for k in ["software", "erp", "crm", "billing", "inventory", "सॉफ्टवेअर", "सॉफ्टवेयर"]):
-            sol_parts.append("Custom Business Software (ERP/CRM/Billing)")
-        if any(k in expanded for k in ["ecommerce", "online store", "catalogue", "catalog", "ई-कॉमर्स"]):
-            sol_parts.append("E-Commerce Storefront with UPI")
-        if any(k in expanded for k in ["ai", "chatbot", "rag", "agent", "automation", "चॅटबॉट", "चैटबॉट"]):
-            sol_parts.append("AI Chatbot & Workflow Automation")
+        if re.search(r"\b(website|portal|web app|web application)\b|वेबसाइट", expanded):
+            sol_parts.append("Websites & Mobile Apps")
+        if re.search(r"\b(mobile app|android|ios|flutter)\b|अ‍ॅप|ऐप", expanded):
+            sol_parts.append("Websites & Mobile Apps")
+        if re.search(r"\b(software|erp|crm|billing|inventory)\b|सॉफ्टवेअर|सॉफ्टवेयर", expanded):
+            sol_parts.append("Custom Business Software")
+        if re.search(r"\b(ecommerce|e-commerce|online store|catalogue|catalog)\b|ई-कॉमर्स", expanded):
+            sol_parts.append("E-Commerce & UPI Payments")
+        if re.search(r"\b(ai|artificial intelligence|chatbot|rag|agent|automation)\b|चॅटबॉट|चैटबॉट", expanded):
+            sol_parts.append("AI Solutions & Chatbots")
         if sol_parts:
             slots["desired_solution"] = ", ".join(dict.fromkeys(sol_parts))
 
@@ -185,9 +185,10 @@ def extract_slots_from_message(
         if user_match:
             slots["expected_users"] = user_match.group(1)
 
-    # Existing systems
+    # Existing systems (word boundaries prevent "sap" matching "whatsapp")
     if "existing_systems" not in slots:
-        sys_hits = [k for k in ["tally", "excel", "zoho", "shopify", "wordpress", "sap", "none", "no software"] if k in expanded]
+        sys_kws = ["tally", "excel", "zoho", "shopify", "wordpress", "sap", "none", "no software"]
+        sys_hits = [k for k in sys_kws if re.search(rf"\b{re.escape(k)}\b", expanded)]
         if sys_hits:
             slots["existing_systems"] = ", ".join(dict.fromkeys(sys_hits))
 
@@ -288,15 +289,17 @@ def build_project_brief(slots: dict[str, str]) -> ProjectBriefSchema:
         "Third-party gateway/messaging API fees (e.g., WhatsApp Business API, Razorpay/UPI, cloud hosting) if applicable.",
     ]
 
+    solution_label = solution if solution.lower().startswith("custom ") else f"Custom {solution}"
     return ProjectBriefSchema(
         project_title=f"{solution} for {category}",
         customer_business_overview=overview,
         problem_statement=problems,
-        proposed_solution=f"Custom {solution} engineered by Godase Consultancy Services in phased sprints, tailored to {category} workflows with full source code ownership.",
+        proposed_solution=f"{solution_label} engineered by Godase Consultancy Services in phased sprints, tailored to {category} workflows with full source code ownership.",
         functional_requirements=features[:8],
         technical_considerations=tech_considerations,
         integrations=integrations[:6],
         expected_users=expected_users,
+        budget_range=slots.get("budget_range"),
         pending_questions=pending_questions[:4],
         confirmation_required_items=confirmation_required,
         recommended_next_action=(
@@ -308,7 +311,9 @@ def build_project_brief(slots: dict[str, str]) -> ProjectBriefSchema:
 
 def format_brief_message(brief: ProjectBriefSchema, language: str) -> str:
     reqs = "\n".join(f"- {r}" for r in brief.functional_requirements)
+    tech = "\n".join(f"- {t}" for t in brief.technical_considerations[:3])
     confirms = "\n".join(f"- {c}" for c in brief.confirmation_required_items)
+    ints = ", ".join(brief.integrations)
     if language == "mr":
         return (
             f"आपल्या माहितीवरून मी **संरचित प्रोजेक्ट ब्रीफ (Structured Project Brief)** तयार केला आहे:\n\n"
@@ -317,6 +322,8 @@ def format_brief_message(brief: ProjectBriefSchema, language: str) -> str:
             f"**समस्या:** {brief.problem_statement}\n"
             f"**प्रस्तावित उपाय:** {brief.proposed_solution}\n"
             f"**प्रमुख वैशिष्ट्ये:**\n{reqs}\n"
+            f"**तांत्रिक बाबी:**\n{tech}\n"
+            f"**इंटिग्रेशन्स:** {ints}\n"
             f"**अपेक्षित वापरकर्ते:** {brief.expected_users}\n\n"
             f"**GCS टीमकडून पुष्टी आवश्यक बाबी:**\n{confirms}\n\n"
             f"कृपया खालील प्रोजेक्ट ब्रीफ तपासा. सर्व माहिती योग्य असल्यास आपल्या संमतीसह चौकशी (Enquiry) सबमिट करा."
@@ -329,6 +336,8 @@ def format_brief_message(brief: ProjectBriefSchema, language: str) -> str:
             f"**मुख्य समस्या:** {brief.problem_statement}\n"
             f"**प्रस्तावित समाधान:** {brief.proposed_solution}\n"
             f"**प्रमुख आवश्यकताएं:**\n{reqs}\n"
+            f"**तकनीकी बिंदु:**\n{tech}\n"
+            f"**इंटीग्रेशन्स:** {ints}\n"
             f"**अपेक्षित उपयोगकर्ता:** {brief.expected_users}\n\n"
             f"**GCS टीम द्वारा पुष्टि हेतु बिंदु:**\n{confirms}\n\n"
             f"कृपया नीचे दिए गए ब्रीफ की समीक्षा करें। सब सही होने पर अपनी सहमति के साथ अपनी इंक्वायरी सबमिट करें।"
@@ -340,6 +349,8 @@ def format_brief_message(brief: ProjectBriefSchema, language: str) -> str:
         f"**Problem Statement:** {brief.problem_statement}\n"
         f"**Proposed Solution:** {brief.proposed_solution}\n"
         f"**Key Functional Requirements:**\n{reqs}\n"
+        f"**Technical Considerations:**\n{tech}\n"
+        f"**Integrations:** {ints}\n"
         f"**Expected Users:** {brief.expected_users}\n\n"
         f"**Items Requiring GCS Confirmation:**\n{confirms}\n\n"
         f"Please review the brief card below. When you're ready, provide consent and submit your contact details so the GCS team can follow up."

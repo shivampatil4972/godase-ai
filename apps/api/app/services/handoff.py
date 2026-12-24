@@ -3,7 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.entities import ChatMessage, ChatSession, HandoffRequest
+from app.core.security import validate_safe_external_url
+from app.models.entities import ChatMessage, ChatSession, HandoffRequest, Lead
 from app.schemas.handoff import HandoffCreateRequest
 
 
@@ -23,8 +24,15 @@ def _generate_handoff_summary(db: Session, session: ChatSession) -> str:
 
 def create_handoff_request(db: Session, payload: HandoffCreateRequest) -> HandoffRequest:
     session = db.get(ChatSession, payload.session_id)
-    if not session:
+    if not session or session.deleted_at is not None:
         raise ValueError("Chat session not found for handoff request.")
+
+    verified_lead_id = None
+    if payload.lead_id is not None:
+        lead_obj = db.get(Lead, payload.lead_id)
+        if not lead_obj:
+            raise ValueError("Referenced lead_id was not found.")
+        verified_lead_id = lead_obj.id
 
     summary = _generate_handoff_summary(db, session)
     dispatched = False
@@ -32,9 +40,10 @@ def create_handoff_request(db: Session, payload: HandoffCreateRequest) -> Handof
     settings = get_settings()
     if settings.handoff_webhook_url.strip():
         try:
-            with httpx.Client(timeout=5.0) as client:
+            safe_webhook = validate_safe_external_url(settings.handoff_webhook_url.strip())
+            with httpx.Client(timeout=5.0, follow_redirects=False) as client:
                 resp = client.post(
-                    settings.handoff_webhook_url.strip(),
+                    safe_webhook,
                     json={
                         "session_id": str(session.id),
                         "trigger_type": payload.trigger_type,
@@ -48,7 +57,7 @@ def create_handoff_request(db: Session, payload: HandoffCreateRequest) -> Handof
 
     handoff = HandoffRequest(
         session_id=session.id,
-        lead_id=payload.lead_id,
+        lead_id=verified_lead_id,
         trigger_type=payload.trigger_type,
         reason=payload.reason.strip(),
         conversation_summary=summary,

@@ -12,38 +12,101 @@ function ConversationsInspector({
   onShowDemo: () => void;
 }) {
   const [sessions, setSessions] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [selected, setSelected] = useState<any>(null);
   const [langFilter, setLangFilter] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
     adminApi
-      .listConversations({ language: langFilter || undefined, includeDemo })
-      .then((res) => setSessions(res.items));
-  }, [langFilter, includeDemo]);
+      .listConversations({ language: langFilter || undefined, includeDemo, page })
+      .then((res) => {
+        if (!active) return;
+        setSessions(res.items);
+        setTotal(res.total);
+        setPageSize(res.page_size || 20);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Failed to load conversations.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [langFilter, includeDemo, page]);
 
   const loadDetail = async (id: string) => {
-    const detail = await adminApi.getConversationDetail(id);
-    setSelected(detail);
+    setError(null);
+    try {
+      const detail = await adminApi.getConversationDetail(id);
+      setSelected(detail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load conversation transcript.");
+    }
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-2xl border border-black/10 bg-white p-4">
-        <span className="text-xs font-bold uppercase text-[#647477]">Filter Language:</span>
-        <select
-          value={langFilter}
-          onChange={(e) => setLangFilter(e.target.value)}
-          className="rounded-xl border border-black/15 bg-white px-3 py-1.5 text-sm"
-        >
-          <option value="">All Languages</option>
-          <option value="en">English</option>
-          <option value="mr">Marathi (मराठी)</option>
-          <option value="hi">Hindi (हिंदी)</option>
-        </select>
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/10 bg-white p-4">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold uppercase text-[#647477]">Filter Language:</span>
+          <select
+            value={langFilter}
+            onChange={(e) => {
+              setLangFilter(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-black/15 bg-white px-3 py-1.5 text-sm"
+          >
+            <option value="">All Languages</option>
+            <option value="en">English</option>
+            <option value="mr">Marathi (मराठी)</option>
+            <option value="hi">Hindi (हिंदी)</option>
+          </select>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-[#647477]">
+          <span>{total} total</span>
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="rounded-lg border border-black/15 px-2.5 py-1 font-semibold disabled:opacity-40"
+          >
+            Prev
+          </button>
+          <span className="font-semibold text-[#141413]">Page {page}</span>
+          <button
+            type="button"
+            disabled={page * pageSize >= total}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-lg border border-black/15 px-2.5 py-1 font-semibold disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-2 lg:col-span-5">
+          {loading && sessions.length === 0 && (
+            <div className="rounded-2xl border border-black/10 bg-white p-6 text-center text-sm text-[#647477]">
+              Loading conversations...
+            </div>
+          )}
           {sessions.map((s) => (
             <button
               key={s.id}

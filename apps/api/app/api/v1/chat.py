@@ -8,10 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.engine import process_chat_message
+from app.api.deps import verify_widget_origin
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rate_limiter import rate_limiter
-from app.core.security import mask_ip
+from app.core.security import extract_client_ip, mask_ip
 from app.models.entities import ChatMessage, ChatSession
 from app.schemas.chat import (
     ChatMessageCreateRequest,
@@ -20,8 +21,9 @@ from app.schemas.chat import (
     SessionCreateRequest,
     SessionResponse,
 )
+from app.services.retention import get_effective_retention_days
 
-router = APIRouter(prefix="/chat", tags=["chat"])
+router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[Depends(verify_widget_origin)])
 
 
 @router.post("/sessions", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
@@ -31,18 +33,32 @@ def create_chat_session(
     db: Session = Depends(get_db),
 ):
     settings = get_settings()
+    client_ip = mask_ip(extract_client_ip(request))
+    allowed, _ = rate_limiter.is_allowed(
+        f"session_create:{client_ip}",
+        limit=max(20, settings.rate_limit_chat_per_minute),
+        window_seconds=60,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many chat sessions created from this client. Please wait shortly.",
+        )
+
     now = datetime.now(timezone.utc)
+    _, leads_days = get_effective_retention_days(db)
     visitor_id = payload.visitor_id or f"vis-{uuid.uuid4().hex[:12]}"
     ua = (request.headers.get("user-agent") or "")[:200]
+    raw_origin = payload.origin or request.headers.get("x-widget-origin") or request.headers.get("origin")
     session = ChatSession(
         visitor_id=visitor_id,
         language=payload.preferred_language,
         preferred_language=payload.preferred_language,
-        origin=payload.origin or request.headers.get("origin"),
+        origin=raw_origin[:255] if raw_origin else None,
         user_agent_summary=ua,
         consultation_state={},
         is_demo=payload.is_demo,
-        retention_expires_at=now + timedelta(days=settings.retention_days_leads_chats),
+        retention_expires_at=now + timedelta(days=leads_days),
     )
     db.add(session)
     db.commit()
@@ -69,12 +85,27 @@ def get_session_messages(
 @router.post("/sessions/{session_id}/reset")
 def reset_chat_session(
     session_id: uuid.UUID,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    settings = get_settings()
+    client_ip = mask_ip(extract_client_ip(request))
+    allowed, _ = rate_limiter.is_allowed(
+        f"session_reset:{client_ip}",
+        limit=max(20, settings.rate_limit_chat_per_minute),
+        window_seconds=60,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded for session resets. Please wait shortly.",
+        )
+
     session = db.get(ChatSession, session_id)
     if not session or session.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found.")
     # Create a fresh session preserving visitor preference while keeping audit integrity
+    _, leads_days = get_effective_retention_days(db)
     new_session = ChatSession(
         visitor_id=session.visitor_id,
         language=session.preferred_language,
@@ -83,7 +114,7 @@ def reset_chat_session(
         user_agent_summary=session.user_agent_summary,
         consultation_state={},
         is_demo=session.is_demo,
-        retention_expires_at=session.retention_expires_at,
+        retention_expires_at=datetime.now(timezone.utc) + timedelta(days=leads_days),
     )
     db.add(new_session)
     db.commit()
@@ -98,13 +129,18 @@ def send_chat_message(
     db: Session = Depends(get_db),
 ):
     settings = get_settings()
-    client_ip = mask_ip(request.client.host if request.client else None)
-    allowed, _remaining = rate_limiter.is_allowed(
+    client_ip = mask_ip(extract_client_ip(request))
+    allowed_sess, _ = rate_limiter.is_allowed(
         f"chat:{client_ip}:{payload.session_id}",
         limit=settings.rate_limit_chat_per_minute,
         window_seconds=60,
     )
-    if not allowed:
+    allowed_ip, _ = rate_limiter.is_allowed(
+        f"chat_ip:{client_ip}",
+        limit=max(settings.rate_limit_chat_per_minute * 3, 90),
+        window_seconds=60,
+    )
+    if not allowed_sess or not allowed_ip:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many messages sent in a short window. Please wait a moment and try again.",

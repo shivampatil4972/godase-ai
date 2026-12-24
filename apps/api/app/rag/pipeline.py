@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.ai.language import expand_cross_lingual_query
 from app.core.config import get_settings
-from app.core.security import sha256_text
-from app.models.entities import FAQ, KnowledgeChunk, KnowledgeDocument
+from app.core.logging import get_logger
+from app.core.security import detect_prompt_injection, sha256_text
+from app.models.entities import FAQ, KnowledgeChunk, KnowledgeDocument, SystemSetting
 from app.rag.chunker import chunk_text
 from app.rag.embeddings import cosine_similarity, generate_embeddings
 from app.rag.extractor import (
@@ -21,6 +22,16 @@ from app.rag.extractor import (
     normalize_text,
     parse_markdown_frontmatter,
 )
+
+logger = get_logger("godase.rag")
+ALLOWED_VERIFICATION_STATUSES = {"verified", "company_submitted", "confirmation_required"}
+
+
+def _get_effective_ai_provider(db: Session) -> str | None:
+    row = db.get(SystemSetting, "ai_provider")
+    if row and isinstance(row.value, dict) and row.value.get("provider"):
+        return str(row.value["provider"])
+    return None
 
 
 @dataclass
@@ -46,7 +57,7 @@ STOPWORDS = {
 
 
 def _tokenize_for_bm25(text: str) -> list[str]:
-    tokens = re.findall(r"[\w\u0900-\u097f]+", text.lower())
+    tokens = re.findall(r"[\w\u0900-\u0963\u0966-\u097f]+", text.lower())
     filtered = [t for t in tokens if t not in STOPWORDS and len(t) > 1]
     return filtered or tokens
 
@@ -63,7 +74,10 @@ def index_document_chunks(db: Session, doc: KnowledgeDocument) -> KnowledgeDocum
         db.refresh(doc)
         return doc
 
-    vectors = generate_embeddings([c.content for c in chunks])
+    vectors = generate_embeddings(
+        [c.content for c in chunks],
+        provider_override=_get_effective_ai_provider(db),
+    )
     is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
 
     for ch, vec in zip(chunks, vectors):
@@ -109,21 +123,32 @@ def ingest_text_document(
 ) -> tuple[KnowledgeDocument, bool]:
     """Creates or updates a knowledge document and indexes its chunks. Returns (doc, deduplicated)."""
     clean_body = normalize_text(raw_text)
+    if verification_status not in ALLOWED_VERIFICATION_STATUSES:
+        raise ValueError(
+            f"Invalid verification_status '{verification_status}'. Must be one of: {', '.join(sorted(ALLOWED_VERIFICATION_STATUSES))}."
+        )
+    has_inj, _ = detect_prompt_injection(clean_body)
+    if has_inj:
+        logger.warning(
+            "Uploaded knowledge document contains prompt-injection-like patterns; treated strictly as untrusted context",
+            extra={"tool_status": "untrusted_doc_flagged"},
+        )
     c_hash = sha256_text(clean_body)
 
     existing = db.scalar(
         select(KnowledgeDocument).where(
-            KnowledgeDocument.filename == filename,
+            KnowledgeDocument.filename == filename[:255],
             KnowledgeDocument.source_type == source_type,
         )
     )
     if existing:
         if existing.content_hash == c_hash and existing.status == "indexed":
             return existing, True
-        existing.title = title
-        existing.source_url = source_url
-        existing.category = category
+        existing.title = title[:255]
+        existing.source_url = source_url[:600]
+        existing.category = category[:64]
         existing.verification_status = verification_status
+        existing.is_active = True
         existing.raw_text = clean_body
         existing.raw_text_length = len(clean_body)
         existing.content_hash = c_hash
@@ -270,8 +295,9 @@ def retrieve_passages(
     t0 = time.perf_counter()
     settings = get_settings()
     k = top_k or settings.rag_top_k
+    provider_override = _get_effective_ai_provider(db)
     expanded_query = expand_cross_lingual_query(query)
-    q_vec = generate_embeddings([expanded_query])[0]
+    q_vec = generate_embeddings([expanded_query], provider_override=provider_override)[0]
     q_tokens = _tokenize_for_bm25(expanded_query)
 
     stmt = (
@@ -287,7 +313,29 @@ def retrieve_passages(
     if category_filter:
         stmt = stmt.where(KnowledgeDocument.category == category_filter)
 
-    rows = db.execute(stmt).all()
+    is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
+    if is_pg:
+        vec_rows = db.execute(
+            stmt.order_by(KnowledgeChunk.embedding.cosine_distance(q_vec)).limit(max(40, k * 8))
+        ).all()
+        fts_rows = (
+            db.execute(
+                stmt.where(
+                    KnowledgeChunk.search_tsv.op("@@")(func.plainto_tsquery("simple", expanded_query))
+                ).limit(max(25, k * 5))
+            ).all()
+            if expanded_query.strip()
+            else []
+        )
+        seen_chunk_ids: set[uuid.UUID] = set()
+        rows = []
+        for ch, doc in [*vec_rows, *fts_rows]:
+            if ch.id not in seen_chunk_ids:
+                seen_chunk_ids.add(ch.id)
+                rows.append((ch, doc))
+    else:
+        rows = db.execute(stmt).all()
+
     if not rows:
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         return [], elapsed_ms
@@ -346,7 +394,7 @@ def retrieve_passages(
                 verification_status=doc.verification_status,
                 vector_score=round(v_sim, 4),
                 keyword_score=round(k_sim, 4),
-                rerank_score=round(rerank_score, 4),
+                rerank_score=min(1.0, round(rerank_score, 4)),
             )
         )
 
@@ -357,12 +405,19 @@ def retrieve_passages(
         faq_bm25 = BM25Okapi(faq_corpus)
         faq_scores = faq_bm25.get_scores(q_tokens)
         max_f = max(float(s) for s in faq_scores) if len(faq_scores) else 0.0
+        matched_faqs: list[tuple[FAQ, float]] = []
         for faq_obj, f_raw in zip(published_faqs, faq_scores):
             f_norm = float(f_raw) / max_f if max_f > 1e-6 else 0.0
             if f_norm >= 0.45:
-                faq_vec = generate_embeddings([f"{faq_obj.question}\n{faq_obj.answer}"])[0]
+                matched_faqs.append((faq_obj, f_norm))
+        if matched_faqs:
+            faq_vecs = generate_embeddings(
+                [f"{fq.question}\n{fq.answer}" for fq, _ in matched_faqs],
+                provider_override=provider_override,
+            )
+            for (faq_obj, f_norm), faq_vec in zip(matched_faqs, faq_vecs):
                 fv_sim = max(0.0, cosine_similarity(q_vec, faq_vec))
-                r_score = round((0.45 * fv_sim) + (0.40 * f_norm) + 0.05, 4)
+                r_score = min(1.0, round((0.45 * fv_sim) + (0.40 * f_norm) + 0.05, 4))
                 candidates.append(
                     RetrievedPassage(
                         document_id=f"faq:{faq_obj.id}",

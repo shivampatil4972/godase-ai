@@ -13,23 +13,45 @@ function SettingsForm({ user }: { user: AdminUserInfo }) {
   const [welcomeMr, setWelcomeMr] = useState("");
   const [welcomeHi, setWelcomeHi] = useState("");
   const [suggestedEn, setSuggestedEn] = useState("");
+  const [suggestedMr, setSuggestedMr] = useState("");
+  const [suggestedHi, setSuggestedHi] = useState("");
   const [allowedOrigins, setAllowedOrigins] = useState("*");
+  const [retentionAnalytics, setRetentionAnalytics] = useState(90);
+  const [retentionLeads, setRetentionLeads] = useState(540);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const applySettings = (s: any) => {
+    setSettings(s);
+    setChatbotName(s.widget_config.chatbot_name);
+    setTagline(s.widget_config.tagline);
+    setWelcomeEn(s.widget_config.welcome_messages.en || "");
+    setWelcomeMr(s.widget_config.welcome_messages.mr || "");
+    setWelcomeHi(s.widget_config.welcome_messages.hi || "");
+    setSuggestedEn((s.widget_config.suggested_questions.en || []).join("\n"));
+    setSuggestedMr((s.widget_config.suggested_questions.mr || []).join("\n"));
+    setSuggestedHi((s.widget_config.suggested_questions.hi || []).join("\n"));
+    setProvider(s.ai_provider.provider || "auto");
+    setAllowedOrigins(s.widget_security?.allowed_origins || "*");
+    setRetentionAnalytics(s.retention_policy?.retention_days_analytics ?? 90);
+    setRetentionLeads(s.retention_policy?.retention_days_leads_chats ?? 540);
+  };
 
   useEffect(() => {
-    adminApi.getSettings().then((s) => {
-      setSettings(s);
-      setChatbotName(s.widget_config.chatbot_name);
-      setTagline(s.widget_config.tagline);
-      setWelcomeEn(s.widget_config.welcome_messages.en || "");
-      setWelcomeMr(s.widget_config.welcome_messages.mr || "");
-      setWelcomeHi(s.widget_config.welcome_messages.hi || "");
-      setSuggestedEn((s.widget_config.suggested_questions.en || []).join("\n"));
-      setProvider(s.ai_provider.provider || "auto");
-      setAllowedOrigins(s.widget_security?.allowed_origins || "*");
-    });
+    adminApi
+      .getSettings()
+      .then(applySettings)
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load settings."));
   }, []);
 
+  if (error && !settings) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {error}
+      </div>
+    );
+  }
   if (!settings) return <div className="text-sm text-[#647477]">Loading configuration...</div>;
 
   const diag = settings.ai_provider?.diagnostics;
@@ -37,30 +59,54 @@ function SettingsForm({ user }: { user: AdminUserInfo }) {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
-    await adminApi.updateSettings({
-      chatbot_name: chatbotName,
-      tagline,
-      ai_provider: provider,
-      widget_allowed_origins: allowedOrigins,
-      welcome_messages: {
-        ...settings.widget_config.welcome_messages,
-        en: welcomeEn,
-        mr: welcomeMr,
-        hi: welcomeHi,
-      },
-      suggested_questions: {
-        ...settings.widget_config.suggested_questions,
-        en: suggestedEn
-          .split("\n")
-          .map((x) => x.trim())
-          .filter(Boolean),
-      },
-    });
-    setStatusMsg("Settings saved to database.");
+    setError(null);
+    setSaving(true);
+    try {
+      const updated = await adminApi.updateSettings({
+        chatbot_name: chatbotName,
+        tagline,
+        ai_provider: provider,
+        widget_allowed_origins: allowedOrigins,
+        retention_days_analytics: retentionAnalytics,
+        retention_days_leads_chats: retentionLeads,
+        welcome_messages: {
+          ...settings.widget_config.welcome_messages,
+          en: welcomeEn,
+          mr: welcomeMr,
+          hi: welcomeHi,
+        },
+        suggested_questions: {
+          ...settings.widget_config.suggested_questions,
+          en: suggestedEn
+            .split("\n")
+            .map((x) => x.trim())
+            .filter(Boolean),
+          mr: suggestedMr
+            .split("\n")
+            .map((x) => x.trim())
+            .filter(Boolean),
+          hi: suggestedHi
+            .split("\n")
+            .map((x) => x.trim())
+            .filter(Boolean),
+        },
+      });
+      applySettings(updated);
+      setStatusMsg("Settings saved to database.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update settings.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
       {statusMsg && (
         <div className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800">
           {statusMsg}
@@ -180,22 +226,81 @@ function SettingsForm({ user }: { user: AdminUserInfo }) {
             className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
           />
         </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-[#647477]">
+              Suggested Starter Questions (Marathi — One Per Line)
+            </label>
+            <textarea
+              rows={3}
+              value={suggestedMr}
+              onChange={(e) => setSuggestedMr(e.target.value)}
+              className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-[#647477]">
+              Suggested Starter Questions (Hindi — One Per Line)
+            </label>
+            <textarea
+              rows={3}
+              value={suggestedHi}
+              onChange={(e) => setSuggestedHi(e.target.value)}
+              className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-[#647477]">
+              Analytics Retention (Days)
+            </label>
+            <input
+              type="number"
+              min={7}
+              max={3650}
+              value={retentionAnalytics}
+              onChange={(e) => setRetentionAnalytics(Number(e.target.value))}
+              className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-[#647477]">
+              Leads &amp; Chats Retention (Days)
+            </label>
+            <input
+              type="number"
+              min={30}
+              max={3650}
+              value={retentionLeads}
+              onChange={(e) => setRetentionLeads(Number(e.target.value))}
+              className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            className="rounded-xl bg-[#00798C] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#00606F]"
+            disabled={saving}
+            className="rounded-xl bg-[#00798C] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#00606F] disabled:opacity-50"
           >
-            Save Configuration
+            {saving ? "Saving..." : "Save Configuration"}
           </button>
           {user.role === "super_admin" && (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                setError(null);
+                setStatusMsg(null);
                 void adminApi
                   .runRetentionPurge()
                   .then((r) => setStatusMsg(`Retention purge completed: ${JSON.stringify(r)}`))
-              }
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Failed to run retention purge.")
+                  );
+              }}
               className="rounded-xl border border-red-200 px-4 py-2.5 text-xs font-bold text-red-700 hover:bg-red-50"
             >
               Run Data Retention Purge

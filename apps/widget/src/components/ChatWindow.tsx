@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   AlertCircle,
   ClipboardCheck,
@@ -24,6 +24,7 @@ import { QuickReplies } from "./QuickReplies";
 interface ChatWindowProps {
   chatbotName: string;
   tagline: string;
+  disclaimer?: string;
   sessionId: string;
   language: SupportedLanguage;
   supportedLanguages: SupportedLanguage[];
@@ -36,6 +37,7 @@ interface ChatWindowProps {
   errorMessage: string | null;
   consultation: ConsultationProgress | null;
   showBriefReview: boolean;
+  briefReviewed: boolean;
   showLeadForm: boolean;
   handoffRecommended: boolean;
   handoffReceipt: { id: string; notification_dispatched: boolean } | null;
@@ -84,6 +86,7 @@ const FIELD_LABELS: Record<string, string> = {
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   chatbotName,
   tagline,
+  disclaimer = "GODASE AI Prototype • Grounded in verified GCS data",
   sessionId,
   language,
   supportedLanguages,
@@ -96,6 +99,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   errorMessage,
   consultation,
   showBriefReview,
+  briefReviewed,
   showLeadForm,
   handoffRecommended,
   handoffReceipt,
@@ -125,6 +129,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     ([, val]) => Boolean(val && String(val).trim())
   );
   const discoveryPct = Math.min(100, Math.round((collectedEntries.length / 5) * 100));
+  const briefAnchorRef = useRef<HTMLDivElement>(null);
+  const leadFormAnchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (showLeadForm && leadFormAnchorRef.current) {
+      leadFormAnchorRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+  }, [showLeadForm]);
+
+  useEffect(() => {
+    if (showBriefReview && consultation?.ready_for_brief && !showLeadForm && briefAnchorRef.current) {
+      briefAnchorRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+  }, [showBriefReview, consultation?.ready_for_brief, showLeadForm]);
 
   return (
     <section
@@ -132,8 +150,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       aria-label={`${chatbotName} chat window`}
       className={`gcs-window flex flex-col overflow-hidden transition-all duration-200 ${
         isMaximized
-          ? "h-[min(calc(100vh-100px),740px)] w-[min(calc(100vw-24px),560px)]"
-          : "h-[min(calc(100vh-100px),620px)] w-[min(calc(100vw-24px),416px)]"
+          ? "h-[min(calc(100vh-76px),800px)] w-[min(calc(100vw-24px),600px)]"
+          : "h-[min(calc(100vh-88px),680px)] w-[min(calc(100vw-24px),432px)]"
       }`}
     >
       <ChatHeader
@@ -214,23 +232,27 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           )}
 
           {consultation?.ready_for_brief && consultation.brief && showBriefReview && (
-            <ProjectBriefCard
-              brief={consultation.brief}
-              reviewed={showLeadForm}
-              onApproveForSubmission={onApproveBrief}
-            />
+            <div ref={briefAnchorRef} className="scroll-mt-2">
+              <ProjectBriefCard
+                brief={consultation.brief}
+                reviewed={briefReviewed || showLeadForm}
+                onApproveForSubmission={onApproveBrief}
+              />
+            </div>
           )}
 
           {showLeadForm && sessionId && (
-            <LeadConsentForm
-              sessionId={sessionId}
-              brief={consultation?.brief}
-              defaultCategory={consultation?.collected_fields?.business_category || ""}
-              defaultService={consultation?.collected_fields?.desired_solution || "Custom Business Software"}
-              isDemo={isDemo}
-              onSubmit={onSubmitLead}
-              onCancel={onDismissLeadForm}
-            />
+            <div ref={leadFormAnchorRef} className="scroll-mt-2">
+              <LeadConsentForm
+                sessionId={sessionId}
+                brief={consultation?.brief}
+                defaultCategory={consultation?.collected_fields?.business_category || ""}
+                defaultService={consultation?.collected_fields?.desired_solution || "Custom Business Software"}
+                isDemo={isDemo}
+                onSubmit={onSubmitLead}
+                onCancel={onDismissLeadForm}
+              />
+            </div>
           )}
 
           {handoffRecommended && !handoffReceipt && (
@@ -331,7 +353,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </button>
             )}
           </div>
-          <span className="hidden text-[9.5px] font-medium text-[#8B979B] sm:inline">
+          <span className="hidden text-[9.5px] font-medium text-[#526065] sm:inline">
             Enter to send
           </span>
         </div>
@@ -342,8 +364,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           language={language}
         />
 
-        <footer className="px-3 pb-2 pt-0.5 text-center text-[10px] text-[#7A878B]">
-          GODASE AI Prototype • Grounded in verified GCS data •{" "}
+        <footer className="px-3 pb-2 pt-0.5 text-center text-[10px] text-[#526065]">
+          {disclaimer} •{" "}
           <a
             href="https://www.godaseconsultancy.com/privacy"
             target="_blank"

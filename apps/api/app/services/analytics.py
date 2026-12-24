@@ -94,7 +94,11 @@ def get_analytics_breakdown(db: Session, *, days: int = 30, include_demo: bool =
     session_ids = [s.id for s in sessions]
 
     messages = (
-        db.scalars(select(ChatMessage).where(ChatMessage.session_id.in_(session_ids))).all()
+        db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.session_id.in_(session_ids))
+            .order_by(ChatMessage.created_at.asc())
+        ).all()
         if session_ids
         else []
     )
@@ -122,14 +126,14 @@ def get_analytics_breakdown(db: Session, *, days: int = 30, include_demo: bool =
     assistant_latencies = [m.latency_ms for m in messages if m.role == "assistant" and m.latency_ms > 0]
     avg_latency_ms = round(sum(assistant_latencies) / len(assistant_latencies), 1) if assistant_latencies else 0.0
 
-    # Identify unanswered / low-confidence questions
+    # Single-pass O(N) attribution of low-confidence responses to immediately preceding user message
     unanswered_questions: list[dict] = []
-    for idx, msg in enumerate(messages):
-        if msg.role == "assistant" and (msg.confidence_score or 0.0) < 0.25 and msg.intent != "out_of_scope":
-            prev_user = next(
-                (m for m in reversed(messages[:idx]) if m.session_id == msg.session_id and m.role == "user"),
-                None,
-            )
+    last_user_by_session: dict = {}
+    for msg in messages:
+        if msg.role == "user":
+            last_user_by_session[msg.session_id] = msg
+        elif msg.role == "assistant" and (msg.confidence_score or 0.0) < 0.25 and msg.intent != "out_of_scope":
+            prev_user = last_user_by_session.get(msg.session_id)
             if prev_user:
                 unanswered_questions.append(
                     {

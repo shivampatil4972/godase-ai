@@ -19,11 +19,14 @@ logger = get_logger("godase.api")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings.validate_production_secrets()
     engine = get_engine()
-    Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "sqlite" or settings.app_env.lower() != "production":
+        Base.metadata.create_all(bind=engine)
     db = get_session_factory()()
     try:
-        seed_demo = os.environ.get("SEED_DEMO_RECORDS", "true").lower() == "true"
+        default_seed = "false" if settings.app_env.lower() == "production" else "true"
+        seed_demo = os.environ.get("SEED_DEMO_RECORDS", default_seed).lower() == "true"
         bootstrap_system_data(db, seed_demo_samples=seed_demo)
     finally:
         db.close()

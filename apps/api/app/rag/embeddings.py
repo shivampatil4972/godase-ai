@@ -90,12 +90,16 @@ def _gemini_embed(texts: list[str], dim: int) -> list[list[float]]:
     return vectors
 
 
-def generate_embeddings(texts: list[str]) -> list[list[float]]:
+def generate_embeddings(
+    texts: list[str],
+    *,
+    provider_override: str | None = None,
+) -> list[list[float]]:
     if not texts:
         return []
     settings = get_settings()
     dim = settings.embedding_dim
-    provider = settings.ai_provider.lower()
+    provider = (provider_override or settings.ai_provider).lower()
 
     if provider == "gemini" or (provider == "auto" and settings.gemini_api_key):
         if settings.gemini_api_key:

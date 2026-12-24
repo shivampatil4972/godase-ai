@@ -15,6 +15,8 @@ const STATUS_OPTIONS = [
   "not_interested",
 ];
 
+const PRIORITY_OPTIONS = ["high", "medium", "low"];
+
 function LeadsManager({
   user,
   includeDemo,
@@ -26,16 +28,25 @@ function LeadsManager({
 }) {
   const [leads, setLeads] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [selected, setSelected] = useState<any>(null);
   const [notesDraft, setNotesDraft] = useState("");
   const [statusDraft, setStatusDraft] = useState("");
+  const [priorityDraft, setPriorityDraft] = useState("medium");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const canExport = user.role === "super_admin" || user.role === "manager";
+
+  useEffect(() => {
+    setPage(1);
+    setSelected(null);
+  }, [search, statusFilter, priorityFilter, includeDemo]);
 
   const loadLeads = useCallback(async () => {
     setError(null);
@@ -45,50 +56,74 @@ function LeadsManager({
         status: statusFilter || undefined,
         priority: priorityFilter || undefined,
         includeDemo,
+        page,
       });
       setLeads(res.items);
       setTotal(res.total);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load leads");
+      setError(e instanceof Error ? e.message : "Failed to load leads.");
     }
-  }, [search, statusFilter, priorityFilter, includeDemo]);
+  }, [search, statusFilter, priorityFilter, includeDemo, page]);
 
   useEffect(() => {
-    void loadLeads();
+    const t = setTimeout(() => {
+      void loadLeads();
+    }, 150);
+    return () => clearTimeout(t);
   }, [loadLeads]);
 
   const openDetail = async (id: string) => {
-    const detail = await adminApi.getLeadDetail(id);
-    setSelected(detail);
-    setNotesDraft(detail.lead.internal_notes || "");
-    setStatusDraft(detail.lead.status);
+    setError(null);
+    setNotice(null);
+    try {
+      const detail = await adminApi.getLeadDetail(id);
+      setSelected(detail);
+      setNotesDraft(detail.lead.internal_notes || "");
+      setStatusDraft(detail.lead.status);
+      setPriorityDraft(detail.lead.priority);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load lead details.");
+    }
   };
 
   const handleSave = async () => {
     if (!selected) return;
     setSaving(true);
+    setError(null);
+    setNotice(null);
     try {
       await adminApi.updateLead(selected.lead.id, {
         status: statusDraft,
+        priority: priorityDraft,
         internal_notes: notesDraft,
       });
       await openDetail(selected.lead.id);
       await loadLeads();
+      setNotice("Lead changes saved.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update lead.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleExport = async () => {
-    const csvText = await adminApi.exportLeadsCsv(includeDemo);
-    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "godase_ai_leads.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    setError(null);
+    try {
+      const csvText = await adminApi.exportLeadsCsv(includeDemo);
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "godase_ai_leads.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to export leads.");
+    }
   };
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="space-y-4">
@@ -131,7 +166,7 @@ function LeadsManager({
         {canExport && (
           <button
             type="button"
-            onClick={handleExport}
+            onClick={() => void handleExport()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#00798C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#00606F]"
           >
             <Download className="h-4 w-4" />
@@ -141,74 +176,107 @@ function LeadsManager({
       </div>
 
       {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {notice && <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white xl:col-span-7">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-black/10 bg-[#F4F4F6] text-xs uppercase text-[#647477]">
-              <tr>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Service</th>
-                <th className="px-4 py-3">Priority</th>
-                <th className="px-4 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {leads.map((l) => (
-                <tr
-                  key={l.id}
-                  onClick={() => void openDetail(l.id)}
-                  className="cursor-pointer border-b border-black/5 hover:bg-[#E3F6F8]/50"
-                >
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-[#141413]">
-                      {l.full_name}{" "}
-                      {l.is_demo && (
-                        <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                          DEMO
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-[#647477]">{l.email}</div>
-                  </td>
-                  <td className="px-4 py-3 text-xs font-medium">{l.interested_service}</td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-full bg-[#FCC53D]/30 px-2.5 py-0.5 text-xs font-bold uppercase">
-                      {l.priority}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs font-semibold capitalize">{l.status}</td>
-                </tr>
-              ))}
-              {leads.length === 0 && (
+        <div className="space-y-3 xl:col-span-7">
+          <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-black/10 bg-[#F4F4F6] text-xs uppercase text-[#647477]">
                 <tr>
-                  <td colSpan={4} className="px-4 py-8 text-center text-sm text-[#647477]">
-                    <div className="space-y-2">
-                      <p>
-                        {includeDemo
-                          ? "No leads match your current filter."
-                          : "No production leads found. Leads submitted from the Demo page require 'Include Synthetic Demo Records'."}
-                      </p>
-                      {!includeDemo && (
-                        <button
-                          type="button"
-                          onClick={onShowDemo}
-                          className="inline-flex items-center rounded-xl bg-[#00798C] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#00606F]"
-                        >
-                          Show Synthetic Demo Leads
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Service</th>
+                  <th className="px-4 py-3">Priority</th>
+                  <th className="px-4 py-3">Status</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {leads.map((l) => (
+                  <tr
+                    key={l.id}
+                    onClick={() => void openDetail(l.id)}
+                    className={`cursor-pointer border-b border-black/5 hover:bg-[#E3F6F8]/50 ${
+                      selected?.lead?.id === l.id ? "bg-[#E3F6F8]/70" : ""
+                    }`}
+                  >
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-[#141413]">
+                        {l.full_name}{" "}
+                        {l.is_demo && (
+                          <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                            DEMO
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#647477]">{l.email}</div>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-medium">{l.interested_service}</td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-[#FCC53D]/30 px-2.5 py-0.5 text-xs font-bold uppercase">
+                        {l.priority}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-semibold capitalize">{l.status}</td>
+                  </tr>
+                ))}
+                {leads.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-sm text-[#647477]">
+                      <div className="space-y-2">
+                        <p>
+                          {includeDemo
+                            ? "No leads match your current filter."
+                            : "No production leads found. Leads submitted from the Demo page require 'Include Synthetic Demo Records'."}
+                        </p>
+                        {!includeDemo && (
+                          <button
+                            type="button"
+                            onClick={onShowDemo}
+                            className="inline-flex items-center rounded-xl bg-[#00798C] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#00606F]"
+                          >
+                            Show Synthetic Demo Leads
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {total > pageSize && (
+            <div className="flex items-center justify-between rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs text-[#647477]">
+              <span>
+                Page <strong>{page}</strong> of <strong>{totalPages}</strong> ({total} total)
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="rounded-lg border border-black/15 px-3 py-1 font-semibold disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="rounded-lg border border-black/15 px-3 py-1 font-semibold disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-black/10 bg-white p-5 xl:col-span-5">
           {!selected ? (
-            <p className="text-sm text-[#647477]">Select a lead row to inspect full details and conversation history.</p>
+            <p className="text-sm text-[#647477]">
+              Select a lead row to inspect full details and conversation history.
+            </p>
           ) : (
             <div className="space-y-4 text-sm">
               <div className="border-b border-black/10 pb-3">
@@ -239,20 +307,40 @@ function LeadsManager({
               )}
 
               <div className="space-y-2 border-t border-black/10 pt-3">
-                <label className="block text-xs font-bold uppercase text-[#647477]">
-                  Status Workflow
-                </label>
-                <select
-                  value={statusDraft}
-                  onChange={(e) => setStatusDraft(e.target.value)}
-                  className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
-                >
-                  {STATUS_OPTIONS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold uppercase text-[#647477]">
+                      Status Workflow
+                    </label>
+                    <select
+                      value={statusDraft}
+                      onChange={(e) => setStatusDraft(e.target.value)}
+                      className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
+                    >
+                      {STATUS_OPTIONS.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold uppercase text-[#647477]">
+                      Priority
+                    </label>
+                    <select
+                      value={priorityDraft}
+                      onChange={(e) => setPriorityDraft(e.target.value)}
+                      className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm"
+                    >
+                      {PRIORITY_OPTIONS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <label className="block text-xs font-bold uppercase text-[#647477]">
                   Internal Notes
                 </label>
@@ -265,7 +353,7 @@ function LeadsManager({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={handleSave}
+                  onClick={() => void handleSave()}
                   className="rounded-xl bg-[#00798C] px-4 py-2 text-xs font-bold text-white hover:bg-[#00606F]"
                 >
                   {saving ? "Saving..." : "Save Lead Updates"}
@@ -309,7 +397,9 @@ export default function LeadsPage() {
       includeDemo={includeDemo}
       onToggleDemo={setIncludeDemo}
     >
-      {(user) => <LeadsManager user={user} includeDemo={includeDemo} onShowDemo={() => setIncludeDemo(true)} />}
+      {(user) => (
+        <LeadsManager user={user} includeDemo={includeDemo} onShowDemo={() => setIncludeDemo(true)} />
+      )}
     </AdminShell>
   );
 }

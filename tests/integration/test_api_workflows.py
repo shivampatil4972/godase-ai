@@ -315,3 +315,74 @@ def test_demo_isolation_and_retention_purge(client, db_session):
     assert purge_res.status_code == 200
     assert purge_res.json()["leads_deleted"] >= 1
     assert purge_res.json()["sessions_deleted"] >= 1
+
+
+def test_lead_assignee_uuid_patch_and_zero_chunk_document_guard(client, db_session):
+    from app.models.entities import AdminUser, KnowledgeDocument
+    from sqlalchemy import select
+
+    token = _login_super_admin(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Verify assigning lead to an AdminUser UUID persists cleanly & writes JSON-safe audit log
+    admin_user = db_session.scalar(
+        select(AdminUser).where(AdminUser.email == get_settings().bootstrap_admin_email)
+    )
+    sess = client.post("/api/v1/chat/sessions", json={"preferred_language": "en"}).json()
+    lead_res = client.post(
+        "/api/v1/leads",
+        json={
+            "session_id": sess["id"],
+            "full_name": "Meera Joshi",
+            "phone": "+919822009988",
+            "email": "meera.joshi@example.com",
+            "business_category": "Healthcare",
+            "interested_service": "Custom Business Software",
+            "project_description": "Patient appointment & pharmacy module",
+            "consent_given": True,
+        },
+    )
+    assert lead_res.status_code == 201
+    lead_id = lead_res.json()["id"]
+
+    patch_res = client.patch(
+        f"/api/v1/admin/leads/{lead_id}",
+        headers=headers,
+        json={"assigned_to_id": str(admin_user.id), "status": "in_discussion"},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["assigned_to_id"] == str(admin_user.id)
+
+    logs_res = client.get("/api/v1/admin/audit-logs?limit=10", headers=headers)
+    assert logs_res.status_code == 200
+    assert any(
+        row["action"] == "lead_updated"
+        and row["resource_id"] == lead_id
+        and (row["details"] or {}).get("assigned_to_id") == str(admin_user.id)
+        for row in logs_res.json()
+    )
+
+    # Zero-chunk failed document must NOT be activatable
+    bad_doc = KnowledgeDocument(
+        title="Corrupt Upload",
+        filename="corrupt.pdf",
+        source_type="pdf",
+        category="company",
+        verification_status="company_submitted",
+        version=1,
+        content_hash="0" * 64,
+        status="failed",
+        chunk_count=0,
+        is_active=False,
+    )
+    db_session.add(bad_doc)
+    db_session.commit()
+    db_session.refresh(bad_doc)
+
+    toggle_res = client.patch(
+        f"/api/v1/admin/documents/{bad_doc.id}",
+        headers=headers,
+        json={"is_active": True},
+    )
+    assert toggle_res.status_code == 400
+    assert "zero indexed chunks" in toggle_res.json()["detail"].lower()

@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   BookOpen,
+  Briefcase,
+  ClipboardList,
   FileQuestion,
   LayoutDashboard,
   LogOut,
@@ -14,13 +16,13 @@ import {
   Settings,
   Shield,
   Users,
-  Briefcase,
 } from "lucide-react";
 import {
   adminApi,
   clearAuthSession,
   getStoredToken,
   getStoredUser,
+  saveAuthSession,
   type AdminUserInfo,
 } from "@/lib/api";
 
@@ -81,6 +83,12 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["super_admin", "manager"],
   },
   {
+    href: "/audit-logs",
+    label: "Audit Logs",
+    icon: ClipboardList,
+    roles: ["super_admin", "manager"],
+  },
+  {
     href: "/users",
     label: "Admin Users",
     icon: Users,
@@ -112,6 +120,7 @@ export const AdminShell: React.FC<{
     adminApi
       .me()
       .then((fresh) => {
+        saveAuthSession(token, fresh);
         setUser(fresh);
       })
       .catch(() => {
@@ -142,6 +151,10 @@ export const AdminShell: React.FC<{
   if (!user) return null;
 
   const visibleItems = NAV_ITEMS.filter((i) => i.roles.includes(user.role));
+  const matchedNav = NAV_ITEMS.find((i) =>
+    i.href === "/" ? pathname === "/" || pathname === "/admin" : pathname?.endsWith(i.href)
+  );
+  const isRouteAllowed = !matchedNav || matchedNav.roles.includes(user.role);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F4F4F6] lg:flex-row">
@@ -225,7 +238,22 @@ export const AdminShell: React.FC<{
           )}
         </header>
 
-        {children(user)}
+        {isRouteAllowed ? (
+          children(user)
+        ) : (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
+            <h2 className="font-bold">Access Restricted</h2>
+            <p className="mt-1">
+              Your role (<span className="font-mono">{user.role}</span>) does not have permission to view this page.
+            </p>
+            <Link
+              href="/"
+              className="mt-3 inline-block rounded-xl bg-[#00798C] px-4 py-2 text-xs font-bold text-white"
+            >
+              Return to Overview
+            </Link>
+          </div>
+        )}
       </main>
     </div>
   );

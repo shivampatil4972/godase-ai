@@ -13,6 +13,7 @@
    cp .env.example .env
    ```
    Edit `.env` and replace:
+   - `APP_ENV=production` (enforces startup rejection of placeholder secrets/bootstrap credentials and defaults `SEED_DEMO_RECORDS` to `false`)
    - `SECRET_KEY` (64+ random hex chars)
    - `SESSION_TOKEN_SECRET`
    - `POSTGRES_PASSWORD`
@@ -20,18 +21,23 @@
    - `GEMINI_API_KEY` or `OPENAI_API_KEY` (and set `AI_PROVIDER=gemini` or `openai`, or keep `auto`)
    - `CORS_ALLOWED_ORIGINS` (exact production domains)
 
-2. Build & start all services (`postgres`, `redis`, `api`, `admin`, `widget-demo`, `nginx`):
+2. Build & start all services (`postgres`, `redis`, `api`, `admin`, `widget-demo`, `nginx`, with non-root container users `appuser`/`nextjs` and `--proxy-headers` enabled):
    ```bash
    docker compose up --build -d
    ```
 
-3. Verify service health:
+3. Run Alembic database migrations inside `api` container (applies `0001_initial_schema` & `0002_index_parity`):
+   ```bash
+   docker compose exec api alembic upgrade head
+   ```
+
+4. Verify service health (`http://localhost:8080/api/v1/ready` returns `503` if PostgreSQL is unreachable, `200` when ready):
    ```bash
    curl -fsS http://localhost:8080/api/v1/health
    curl -fsS http://localhost:8080/api/v1/ready
    ```
 
-4. Terminate with TLS (HTTPS):
+5. Terminate with TLS (HTTPS):
    Place a TLS terminator (Certbot / Cloudflare / Azure Front Door / Load Balancer) in front of Nginx port 80, enforcing TLS 1.2+ and HSTS.
 
 ---

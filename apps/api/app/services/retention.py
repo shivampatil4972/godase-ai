@@ -4,7 +4,19 @@ import uuid
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from app.models.entities import AuditLog, ChatFeedback, ChatSession, Lead
+from app.core.config import get_settings
+from app.models.entities import AuditLog, ChatFeedback, ChatSession, Lead, SystemSetting
+
+
+def get_effective_retention_days(db: Session) -> tuple[int, int]:
+    """Returns (analytics_days, leads_chats_days) honoring Admin SystemSettings overrides."""
+    settings = get_settings()
+    row = db.get(SystemSetting, "retention_policy")
+    if row and isinstance(row.value, dict):
+        analytics_days = int(row.value.get("retention_days_analytics", settings.retention_days_analytics))
+        leads_days = int(row.value.get("retention_days_leads_chats", settings.retention_days_leads_chats))
+        return max(1, analytics_days), max(1, leads_days)
+    return settings.retention_days_analytics, settings.retention_days_leads_chats
 
 
 def run_retention_purge(

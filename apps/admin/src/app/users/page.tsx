@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
 import { adminApi, type AdminUserInfo } from "@/lib/api";
 
-function UsersManager() {
+function UsersManager({ currentUser }: { currentUser: AdminUserInfo }) {
   const [users, setUsers] = useState<AdminUserInfo[]>([]);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -107,13 +107,24 @@ function UsersManager() {
                 <td className="px-4 py-3 text-xs font-bold uppercase text-[#00798C]">{u.role}</td>
                 <td className="px-4 py-3 text-xs">{u.is_active ? "Active" : "Disabled"}</td>
                 <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => void adminApi.updateUser(u.id, { is_active: !u.is_active }).then(load)}
-                    className="rounded-lg border border-black/15 px-2.5 py-1 text-xs font-semibold hover:bg-[#F4F4F6]"
-                  >
-                    {u.is_active ? "Disable" : "Enable"}
-                  </button>
+                  {u.id === currentUser.id ? (
+                    <span className="text-xs font-medium text-[#647477]">Current Session</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void adminApi
+                          .updateUser(u.id, { is_active: !u.is_active })
+                          .then(load)
+                          .catch((e) =>
+                            setError(e instanceof Error ? e.message : "Failed to update user.")
+                          )
+                      }
+                      className="rounded-lg border border-black/15 px-2.5 py-1 text-xs font-semibold hover:bg-[#F4F4F6]"
+                    >
+                      {u.is_active ? "Disable" : "Enable"}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -130,7 +141,7 @@ export default function UsersPage() {
       title="Admin Users & RBAC"
       subtitle="Manage Super Admin, Manager, Support Agent, and Knowledge Manager access"
     >
-      {() => <UsersManager />}
+      {(user) => <UsersManager currentUser={user} />}
     </AdminShell>
   );
 }

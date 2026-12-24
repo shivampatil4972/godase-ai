@@ -13,6 +13,40 @@ interface LeadConsentFormProps {
   onCancel: () => void;
 }
 
+const SERVICE_OPTIONS = [
+  "Websites & Mobile Apps",
+  "Custom Business Software",
+  "E-Commerce & UPI Payments",
+  "AI Solutions & Chatbots",
+  "Cloud & DevOps",
+  "Cybersecurity",
+  "IT Staffing & Dedicated Teams",
+];
+
+function resolveServiceOption(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (SERVICE_OPTIONS.includes(raw)) return raw;
+  if (lower.includes("ai") || lower.includes("chatbot") || lower.includes("rag")) {
+    return "AI Solutions & Chatbots";
+  }
+  if (lower.includes("ecommerce") || lower.includes("e-commerce") || lower.includes("upi")) {
+    return "E-Commerce & UPI Payments";
+  }
+  if (lower.includes("cloud") || lower.includes("aws") || lower.includes("devops")) {
+    return "Cloud & DevOps";
+  }
+  if (lower.includes("cyber") || lower.includes("security")) {
+    return "Cybersecurity";
+  }
+  if (lower.includes("staff") || lower.includes("team")) {
+    return "IT Staffing & Dedicated Teams";
+  }
+  if (lower.includes("website") || lower.includes("mobile") || lower.includes("portal")) {
+    return "Websites & Mobile Apps";
+  }
+  return "Custom Business Software";
+}
+
 export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
   sessionId,
   brief,
@@ -29,10 +63,24 @@ export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
   const [businessCategory, setBusinessCategory] = useState(
     defaultCategory || (brief ? brief.customer_business_overview.slice(0, 80) : "")
   );
-  const [interestedService, setInterestedService] = useState(defaultService);
+  const [interestedService, setInterestedService] = useState(() =>
+    resolveServiceOption(defaultService)
+  );
   const [projectDescription, setProjectDescription] = useState(
     defaultDescription || (brief ? brief.problem_statement : "")
   );
+
+  React.useEffect(() => {
+    if (!businessCategory && (defaultCategory || brief?.customer_business_overview)) {
+      setBusinessCategory(defaultCategory || (brief?.customer_business_overview || "").slice(0, 80));
+    }
+    if (!projectDescription && (defaultDescription || brief?.problem_statement)) {
+      setProjectDescription(defaultDescription || brief?.problem_statement || "");
+    }
+    if (defaultService) {
+      setInterestedService(resolveServiceOption(defaultService));
+    }
+  }, [brief, defaultCategory, defaultDescription, defaultService, businessCategory, projectDescription]);
   const [budgetRange, setBudgetRange] = useState("");
   const [timeline, setTimeline] = useState("");
   const [consentGiven, setConsentGiven] = useState(false);
@@ -86,6 +134,13 @@ export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
           (priority: <span className="uppercase font-semibold">{receipt.priority}</span>) has been saved
           for the Godase Consultancy Services team.
         </p>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="mt-2 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+        >
+          Close Form
+        </button>
       </div>
     );
   }
@@ -108,6 +163,7 @@ export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
         <input
           type="text"
           required
+          aria-required="true"
           minLength={2}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
@@ -118,6 +174,7 @@ export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
         <input
           type="tel"
           required
+          aria-required="true"
           minLength={7}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
@@ -128,6 +185,7 @@ export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
         <input
           type="email"
           required
+          aria-required="true"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Work Email Address *"
@@ -137,6 +195,7 @@ export const LeadConsentForm: React.FC<LeadConsentFormProps> = ({
         <input
           type="text"
           required
+          aria-required="true"
           value={businessCategory}
           onChange={(e) => setBusinessCategory(e.target.value)}
           placeholder="Business Category (e.g., Agriculture, Retail) *"
