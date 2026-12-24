@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend Lint, Alembic & Pytest
+    name: Backend Lint, Alembic & Pytest (SQLite)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -54,8 +54,66 @@ jobs:
         run: pip-audit --progress-spinner off
         continue-on-error: true
 
+  postgres-pgvector:
+    name: PostgreSQL 16 + pgvector & Redis Integration
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: godase
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: godase_ai_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U godase -d godase_ai_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: apps/api/pyproject.toml
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./apps/api[dev]"
+
+      - name: Run Alembic migrations on PostgreSQL 16 + pgvector
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql+psycopg://godase:ci_only_password@127.0.0.1:5432/godase_ai_ci
+          REDIS_URL: redis://127.0.0.1:6379/0
+        run: alembic upgrade head
+
+      - name: Run Integration & Security Suites against PostgreSQL + pgvector + Redis
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://godase:ci_only_password@127.0.0.1:5432/godase_ai_ci
+          REDIS_URL: redis://127.0.0.1:6379/0
+          AI_PROVIDER: local_grounded
+          APP_ENV: test
+        run: pytest tests/integration tests/security -v
+
   frontend:
-    name: Widget Tests & Admin Next.js Build
+    name: Widget & Admin Tests, Lint & Builds
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -76,6 +134,9 @@ jobs:
 
       - name: Build Widget Shadow DOM Bundle
         run: npm --workspace=@godase-ai/widget run build
+
+      - name: Run Admin Unit/Component Tests (Vitest)
+        run: npm --workspace=@godase-ai/admin run test
 
       - name: Typecheck Admin Dashboard
         run: npm --workspace=@godase-ai/admin run lint

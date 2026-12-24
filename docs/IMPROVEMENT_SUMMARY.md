@@ -25,8 +25,9 @@
 - **Admin Dashboard (`apps/admin`):** Built new [Audit Logs viewer](../apps/admin/src/app/audit-logs/page.tsx), added route-level RBAC guards & 401 redirect in [AdminShell.tsx](../apps/admin/src/components/AdminShell.tsx) / [api.ts](../apps/admin/src/lib/api.ts), added pagination & loading/error feedback on Leads & Conversations, timeframe selector on Analytics, retention & MR/HI suggested questions settings + diagnostics refresh on Settings, self-toggle lock & error handling on Users, and fixed verification/RBAC handling on Knowledge & FAQs.
 
 ### Testing, CI/CD, Screenshots & Documentation
-- **Expanded Tests:** Added backend security & integration tests (`test_admin_login_rate_limiting`, `test_csv_formula_injection_neutralized`, `test_ssrf_redirect_to_internal_network_blocked`, `test_lead_assignee_uuid_patch_and_zero_chunk_document_guard`) and Widget Vitest tests (dynamic `defaultOpen` & failed-message Retry without duplicate bubbles).
-- **CI/CD & Repo Polish:** Added [.github/workflows/ci.yml](../.github/workflows/ci.yml), [.github/PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md), [.github/ISSUE_TEMPLATE/bug_report.md](../.github/ISSUE_TEMPLATE/bug_report.md), [.github/ISSUE_TEMPLATE/feature_request.md](../.github/ISSUE_TEMPLATE/feature_request.md), and [CONTRIBUTING.md](../CONTRIBUTING.md).
+- **Expanded Tests:** Added backend security, handoff webhook, & integration tests (`test_handoff_without_webhook_reports_not_dispatched`, `test_handoff_webhook_blocks_ssrf_and_dispatches_valid_external_url`, `test_handoff_webhook_failure_degrades_safely`, `test_admin_login_rate_limiting`, `test_csv_formula_injection_neutralized`, `test_ssrf_redirect_to_internal_network_blocked`, `test_lead_assignee_uuid_patch_and_zero_chunk_document_guard`), Widget Vitest tests (dynamic `defaultOpen` & failed-message Retry without duplicate bubbles), and Admin Vitest component tests (`apps/admin/src/test/admin.test.tsx`).
+- **Multilingual / Intent Quality Upgrade:** Excluded Devanagari danda punctuation (`।`/`॥`) from tokenizer regexes in `language.py` & `pipeline.py`, removed ambiguous English tokens (`have`, `marathi`, `hindi`) from Romanized markers, tightened plural/currency/consultation intent regexes, and boosted the 345-case offline evaluation suite from **322/345 (93.33%)** to **342/345 (99.13%)** (`100.0%` groundedness, `100.0%` retrieval relevance, `100.0%` abstention, `55.5 ms` mean latency).
+- **CI/CD & Repo Polish:** Added [.github/workflows/ci.yml](../.github/workflows/ci.yml) including a dedicated **`postgres-pgvector` + Redis 7 service-container integration job**, [.github/PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md), [.github/ISSUE_TEMPLATE/bug_report.md](../.github/ISSUE_TEMPLATE/bug_report.md), [.github/ISSUE_TEMPLATE/feature_request.md](../.github/ISSUE_TEMPLATE/feature_request.md), and [CONTRIBUTING.md](../CONTRIBUTING.md).
 - **Real Screenshots:** Captured & visually verified 8 live Chrome screenshots under `docs/screenshots/widget/` and `docs/screenshots/admin/`.
 - **Documentation Suite:** Created `PROJECT_AUDIT.md`, `GCS_REQUIREMENTS_COMPLIANCE.md`, `SECURITY_REVIEW.md`, and `IMPROVEMENT_SUMMARY.md`; updated `README.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `SECURITY.md`, `DEPLOYMENT.md`, `TESTING_REPORT.md`, and `HANDOVER.md`.
 
@@ -37,11 +38,11 @@
 | Check | Result | Notes |
 | :--- | :--- | :--- |
 | `ruff check apps/api/app` | **PASSED** (`exit 0`) | Zero lint warnings/errors |
-| `pytest tests/unit tests/integration tests/security tests/evaluations -v` | **20/20 PASSED** (`93.20s`) | Includes 345-case AI eval (**322/345 = 93.33%** pass rate, 0 prompt-injection bypasses, 0 cross-session leaks in offline `local_grounded` mode) |
+| `pytest tests/unit tests/integration tests/security tests/evaluations -v` | **23/23 PASSED** (`66.12s`) | Includes 345-case AI eval (**342/345 = 99.13%** pass rate, `100.0%` groundedness, `100.0%` retrieval relevance, 0 prompt-injection bypasses, 0 cross-session leaks in offline `local_grounded` mode) |
 | `alembic upgrade head` (SQLite) | **PASSED** (`exit 0`) | Applied `0001_initial_schema` → `0002_index_parity` |
-| `@godase-ai/widget` Vitest & Vite Build | **3/3 PASSED**, **305.11 kB** bundle | Synced to `apps/demo/dist/widget.js` |
-| `@godase-ai/admin` `tsc --noEmit` & `next build` | **PASSED** (`14/14` static pages) | Includes `/audit-logs` route |
-| Playwright Chrome E2E (`test_end_to_end_demo.py`) | **1/1 PASSED** (`36.12s`) | Full Demo Widget → Consultation Brief → Consent Lead → Handoff → Admin Inspection flow |
+| `@godase-ai/widget` Vitest & Vite Build | **3/3 PASSED**, **305.66 kB** bundle | Synced to `apps/demo/dist/widget.js` |
+| `@godase-ai/admin` Vitest, `tsc --noEmit` & `next build` | **4/4 PASSED**, **14/14** static pages | Includes `/audit-logs` route + RBAC guard tests |
+| Playwright Chrome E2E (`test_end_to_end_demo.py`) | **1/1 PASSED** (`32.92s`) | Full Demo Widget → Consultation Brief → Consent Lead → Handoff → Admin Inspection flow |
 
 ---
 

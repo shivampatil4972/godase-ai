@@ -110,7 +110,7 @@ All screenshots below were captured directly from the live application running C
 
 ## Product Modules
 
-1. **Module A — Customer Chat Widget (`apps/widget`):** React 19 + TypeScript + Vite 6 + Tailwind v4 compiled into `dist/widget.js` (`305.11 kB` / `91.24 kB` gzip) as a Shadow DOM Custom Element.
+1. **Module A — Customer Chat Widget (`apps/widget`):** React 19 + TypeScript + Vite 6 + Tailwind v4 compiled into `dist/widget.js` (`305.66 kB` / `91.41 kB` gzip) as a Shadow DOM Custom Element with smooth anchor-scrolling for brief and consent cards.
 2. **Module B — AI Backend & Conversation Engine (`apps/api`):** FastAPI modular monolith orchestrating validation, language detection, intent classification, hybrid RAG retrieval, project consultation, lead/handoff persistence, SSE streaming, rate limiting, and RBAC auth.
 3. **Module C — Admin Dashboard (`apps/admin`):** Next.js 15 App Router UI with role-aware routes, audit logs viewer, analytics time windows, settings persistence, and synthetic-vs-production isolation.
 4. **Module D — Knowledge Management Pipeline (`apps/api/app/rag`):** Document parsing, text normalization, prompt-injection detection, overlapping chunking, 384-dim multilingual embeddings (`local_grounded`, Gemini, or OpenAI), and pgvector/tsvector retrieval.
@@ -232,7 +232,7 @@ sequenceDiagram
 
 - **Supported Languages:** English (`en`), Marathi (`mr` / Devanagari), Hindi (`hi` / Devanagari), mixed code-switched inputs, and common transliterated Marathi/Hindi phrases (`kasa`, `banvaychi`, `website pahije`, `daamb`, `sheti`, `kitna`, etc.).
 - **Cross-Lingual Retrieval:** `expand_cross_lingual_query` augments Marathi/Hindi queries with canonical English technology and business domain terms so curated English knowledge documents retrieve accurately alongside regional FAQs.
-- **Evaluated Accuracy Boundaries:** Measured transparently across `345` manually structured cases in [docs/EVALUATION.md](docs/EVALUATION.md). Multilingual detection currently reaches **91.4%** (`marathi`) and **88.6%** (`hindi`) under offline rule-based detection (Devanagari words shared across both languages can occasionally cross-classify without LLM context).
+- **Evaluated Accuracy Boundaries:** Measured transparently across `345` manually structured cases in [docs/EVALUATION.md](docs/EVALUATION.md). Offline `local_grounded` evaluation achieves **99.13% overall (`342/345`)**, **100.0%** groundedness, **100.0%** retrieval relevance, **100.0%** Hindi (`35/35`), **100.0%** mixed transliterated (`30/30`), **100.0%** follow-up (`20/20`), **96.7%** project consultation (`29/30`), and **94.3%** Marathi (`33/35`) after excluding Devanagari danda punctuation (`।`/`॥`) during tokenization and removing ambiguous English words (`have`, `marathi`, `hindi`) from Romanized markers.
 
 ---
 
@@ -342,21 +342,22 @@ All commands below were executed on **2026-12-24** against `improve/repository-q
 apps/api/.venv/Scripts/ruff.exe check apps/api/app
 # -> All checks passed!
 
-# Unit (5), Integration (6), Security (8) & 345-Case AI Evaluation (1)
+# Unit (8), Integration (6), Security (8) & 345-Case AI Evaluation (1)
 apps/api/.venv/Scripts/pytest.exe tests/unit tests/integration tests/security tests/evaluations -v
-# -> 20 passed in 93.20s | AI Evaluation: 322/345 (93.33%) | 0 prompt-injection bypasses | 0 cross-session leaks
+# -> 23 passed in 66.12s | AI Evaluation: 342/345 (99.13%) | 0 prompt-injection bypasses | 0 cross-session leaks
 
 # Widget Unit Tests & Production Build
 npm --workspace=@godase-ai/widget run test     # 3/3 passed (Vitest)
-npm --workspace=@godase-ai/widget run build    # dist/widget.js 305.11 kB (gzip 91.24 kB)
+npm --workspace=@godase-ai/widget run build    # dist/widget.js 305.66 kB (gzip 91.41 kB)
 
-# Admin Typecheck & Production Build
-npm --workspace=@godase-ai/admin run lint     # tsc --noEmit passed
-npm --workspace=@godase-ai/admin run build    # Next.js 15.5.31, 14/14 routes built
+# Admin Unit Tests, Typecheck & Production Build
+npm --workspace=@godase-ai/admin run test      # 4/4 passed (Vitest)
+npm --workspace=@godase-ai/admin run lint      # tsc --noEmit passed
+npm --workspace=@godase-ai/admin run build     # Next.js 15.5.31, 14/14 routes built
 
 # Full Chrome Browser E2E
 apps/api/.venv/Scripts/pytest.exe tests/e2e/test_end_to_end_demo.py -v
-# -> 1 passed in 36.12s
+# -> 1 passed in 32.92s
 ```
 
 Full test breakdown and empirical AI metrics are published in [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) and [docs/EVALUATION.md](docs/EVALUATION.md).
@@ -403,7 +404,7 @@ Setting `data-demo="true"` tags generated demo sessions, leads, and handoff reco
 ## Known Limitations
 
 1. **Docker Compose Live Stack Not Verified Locally:** `dockerDesktopLinuxEngine` was offline on the Windows development host during this audit; container execution against live PostgreSQL + `pgvector` + Redis awaits a Docker-enabled host.
-2. **Offline Evaluation Mode:** Automated CI & evaluation benchmarks run under `local_grounded` mode (`322/345` = `93.33%`) so suites remain deterministic without external API credentials.
+2. **Offline Evaluation Mode:** Automated CI & evaluation benchmarks run under `local_grounded` mode (`342/345` = `99.13%`) so suites remain deterministic without external API credentials; live Gemini/OpenAI 345-case batch scoring awaits external quota run.
 3. **Outbound Escalation Notification Disabled by Default:** `HANDOFF_WEBHOOK_URL` is unset by default, so escalation cards accurately show `Not configured (Dashboard Queue Only)` until configured.
 4. **Commercial Confirmations Pending:** Package pricing tiers, binding SLA delivery schedules, and verified street address reconciliation require GCS sign-off.
 
