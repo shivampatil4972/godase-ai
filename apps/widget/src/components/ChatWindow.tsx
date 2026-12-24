@@ -24,6 +24,7 @@ import { QuickReplies } from "./QuickReplies";
 interface ChatWindowProps {
   chatbotName: string;
   tagline: string;
+  disclaimer?: string;
   sessionId: string;
   language: SupportedLanguage;
   supportedLanguages: SupportedLanguage[];
@@ -36,6 +37,7 @@ interface ChatWindowProps {
   errorMessage: string | null;
   consultation: ConsultationProgress | null;
   showBriefReview: boolean;
+  briefReviewed: boolean;
   showLeadForm: boolean;
   handoffRecommended: boolean;
   handoffReceipt: { id: string; notification_dispatched: boolean } | null;
@@ -84,6 +86,7 @@ const FIELD_LABELS: Record<string, string> = {
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   chatbotName,
   tagline,
+  disclaimer = "GODASE AI Prototype • Grounded in verified GCS data",
   sessionId,
   language,
   supportedLanguages,
@@ -96,6 +99,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   errorMessage,
   consultation,
   showBriefReview,
+  briefReviewed,
   showLeadForm,
   handoffRecommended,
   handoffReceipt,
@@ -216,7 +220,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           {consultation?.ready_for_brief && consultation.brief && showBriefReview && (
             <ProjectBriefCard
               brief={consultation.brief}
-              reviewed={showLeadForm}
+              reviewed={briefReviewed || showLeadForm}
               onApproveForSubmission={onApproveBrief}
             />
           )}
@@ -331,7 +335,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </button>
             )}
           </div>
-          <span className="hidden text-[9.5px] font-medium text-[#8B979B] sm:inline">
+          <span className="hidden text-[9.5px] font-medium text-[#526065] sm:inline">
             Enter to send
           </span>
         </div>
@@ -342,8 +346,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           language={language}
         />
 
-        <footer className="px-3 pb-2 pt-0.5 text-center text-[10px] text-[#7A878B]">
-          GODASE AI Prototype • Grounded in verified GCS data •{" "}
+        <footer className="px-3 pb-2 pt-0.5 text-center text-[10px] text-[#526065]">
+          {disclaimer} •{" "}
           <a
             href="https://www.godaseconsultancy.com/privacy"
             target="_blank"

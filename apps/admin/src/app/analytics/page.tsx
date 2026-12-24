@@ -5,23 +5,58 @@ import { AdminShell } from "@/components/AdminShell";
 import { adminApi } from "@/lib/api";
 
 function AnalyticsView({ includeDemo }: { includeDemo: boolean }) {
+  const [days, setDays] = useState(30);
   const [data, setData] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    adminApi.getAnalytics(30, includeDemo).then(setData);
-  }, [includeDemo]);
+    let active = true;
+    setError(null);
+    adminApi
+      .getAnalytics(days, includeDemo)
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load analytics.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [days, includeDemo]);
 
+  if (error) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {error}
+      </div>
+    );
+  }
   if (!data) return <div className="text-sm text-[#647477]">Loading database analytics...</div>;
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between rounded-2xl border border-black/10 bg-white px-5 py-3">
+        <span className="text-xs font-bold uppercase text-[#647477]">Analytics Window</span>
+        <select
+          aria-label="Analytics Time Window"
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="rounded-xl border border-black/15 bg-white px-3 py-1.5 text-sm"
+        >
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+          <option value={180}>Last 180 days</option>
+        </select>
+      </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-black/10 bg-white p-5">
           <div className="text-xs font-bold uppercase text-[#647477]">Avg Response Latency</div>
           <div className="mt-2 text-2xl font-bold">{data.avg_response_latency_ms} ms</div>
         </div>
         <div className="rounded-2xl border border-black/10 bg-white p-5">
-          <div className="text-xs font-bold uppercase text-[#647477]">Handoffs (30d)</div>
+          <div className="text-xs font-bold uppercase text-[#647477]">Handoffs ({days}d)</div>
           <div className="mt-2 text-2xl font-bold">{data.handoff_count}</div>
         </div>
         <div className="rounded-2xl border border-black/10 bg-white p-5">
@@ -99,7 +134,7 @@ function AnalyticsView({ includeDemo }: { includeDemo: boolean }) {
       <div className="rounded-2xl border border-black/10 bg-white p-5">
         <h2 className="mb-3 text-base font-bold">Unanswered / Low-Confidence Questions</h2>
         {data.unanswered_questions.length === 0 ? (
-          <p className="text-sm text-[#647477]">No unanswered questions logged in the last 30 days.</p>
+          <p className="text-sm text-[#647477]">No unanswered questions logged in the last {days} days.</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {data.unanswered_questions.map((u: any, idx: number) => (

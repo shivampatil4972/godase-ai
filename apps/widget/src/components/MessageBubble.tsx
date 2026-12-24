@@ -43,7 +43,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <div className="gcs-bubble-user px-3.5 py-2.5 text-[13px] leading-relaxed">
           <div className="whitespace-pre-wrap">{message.content}</div>
         </div>
-        <span className="px-1 text-[10px] font-medium text-[#7A878B]">{formattedTime}</span>
+        <span className="px-1 text-[10px] font-medium text-[#526065]">{formattedTime}</span>
       </div>
     );
   }
@@ -95,16 +95,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       </div>
 
       <div className="flex w-full items-center justify-between gap-2 px-1">
-        <span className="text-[10px] font-medium text-[#7A878B]">{formattedTime}</span>
+        <span className="text-[10px] font-medium text-[#526065]">{formattedTime}</span>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1" aria-live="polite">
           {!message.id.startsWith("welcome-") && (
             <button
               type="button"
               onClick={() => void handleCopy()}
-              aria-label="Copy assistant response"
+              aria-label={copied ? "Copied assistant response" : "Copy assistant response"}
               title={copied ? "Copied" : "Copy response"}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#6B767A] transition hover:bg-[#E6F5F7] hover:text-[#005B69]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#526065] transition hover:bg-[#E6F5F7] hover:text-[#005B69]"
             >
               {copied ? (
                 <>

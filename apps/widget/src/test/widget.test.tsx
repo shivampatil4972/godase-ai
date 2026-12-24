@@ -124,4 +124,82 @@ describe("GODASE AI Customer Widget", () => {
     await waitFor(() => expect(onSubmitLead).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/Enquiry Saved Successfully/i)).toBeInTheDocument();
   });
+
+  it("supports dynamic defaultOpen updates and retries failed messages without duplicate bubbles", async () => {
+    let msgCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const u = String(url);
+        if (u.endsWith("/config/widget")) {
+          return new Response(JSON.stringify(mockConfig), { status: 200 });
+        }
+        if (u.endsWith("/chat/sessions")) {
+          return new Response(
+            JSON.stringify({
+              id: "22222222-2222-2222-2222-222222222222",
+              visitor_id: "vis-retry",
+              language: "en",
+              preferred_language: "en",
+              is_demo: false,
+              created_at: new Date().toISOString(),
+            }),
+            { status: 201 }
+          );
+        }
+        if (u.endsWith("/chat/messages")) {
+          msgCalls += 1;
+          if (msgCalls === 1) {
+            return new Response(JSON.stringify({ detail: "Temporary upstream failure" }), {
+              status: 503,
+            });
+          }
+          const sse =
+            'event: token\ndata: {"token":"Godase builds custom software."}\n\n' +
+            'event: done\ndata: ' +
+            JSON.stringify({
+              message: {
+                id: "assistant-1",
+                session_id: "22222222-2222-2222-2222-222222222222",
+                role: "assistant",
+                content: "Godase builds custom software.",
+                detected_language: "en",
+                created_at: new Date().toISOString(),
+              },
+              suggested_actions: [],
+              request_lead_consent: false,
+              handoff_recommended: false,
+            }) +
+            "\n\n";
+          return new Response(sse, {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          });
+        }
+        return new Response("{}", { status: 404 });
+      })
+    );
+
+    const { rerender } = render(<WidgetApp apiUrl="http://localhost:8000/api/v1" defaultOpen={false} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    rerender(<WidgetApp apiUrl="http://localhost:8000/api/v1" defaultOpen={true} />);
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/Hello! Welcome to Godase Consultancy Services/i)).toBeInTheDocument()
+    );
+
+    const input = screen.getByLabelText("Message GODASE AI");
+    fireEvent.change(input, { target: { value: "Tell me about custom software" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument());
+    expect(screen.queryByText("Tell me about custom software")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(screen.getByText("Godase builds custom software.")).toBeInTheDocument()
+    );
+    expect(screen.getAllByText("Tell me about custom software")).toHaveLength(1);
+  });
 });

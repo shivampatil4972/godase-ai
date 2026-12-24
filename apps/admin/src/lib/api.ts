@@ -54,6 +54,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (res.status === 401) {
     clearAuthSession();
+    if (typeof window !== "undefined" && !window.location.pathname.endsWith("/login")) {
+      window.location.assign("/admin/login");
+    }
     throw new Error("UNAUTHORIZED");
   }
   if (!res.ok) {
@@ -190,4 +193,6 @@ export const adminApi = {
     apiFetch<AdminUserInfo>(`/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
 
   runRetentionPurge: () => apiFetch<any>("/admin/retention/purge", { method: "POST" }),
+
+  listAuditLogs: (limit = 50) => apiFetch<any[]>(`/admin/audit-logs?limit=${limit}`),
 };

@@ -75,11 +75,13 @@ export class WidgetApiClient {
     sessionId: string,
     content: string,
     language: SupportedLanguage,
-    onToken: (chunk: string) => void
+    onToken: (chunk: string) => void,
+    signal?: AbortSignal
   ): Promise<ChatResponseDTO> {
     const res = await fetch(this.endpoint("/chat/messages"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal,
       body: JSON.stringify({
         session_id: sessionId,
         content,
@@ -108,11 +110,11 @@ export class WidgetApiClient {
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
-      const events = buffer.split("\n\n");
+      const events = buffer.split(/\r?\n\r?\n/);
       buffer = events.pop() || "";
 
       for (const rawEvent of events) {
-        const lines = rawEvent.split("\n");
+        const lines = rawEvent.split(/\r?\n/);
         let eventName = "message";
         let dataLine = "";
         for (const line of lines) {
@@ -120,11 +122,15 @@ export class WidgetApiClient {
           if (line.startsWith("data:")) dataLine += line.slice(5).trim();
         }
         if (!dataLine) continue;
-        if (eventName === "token") {
-          const parsed = JSON.parse(dataLine) as { text: string };
-          onToken(parsed.text);
-        } else if (eventName === "done") {
-          finalPayload = JSON.parse(dataLine) as ChatResponseDTO;
+        try {
+          if (eventName === "token") {
+            const parsed = JSON.parse(dataLine) as { text: string };
+            onToken(parsed.text);
+          } else if (eventName === "done") {
+            finalPayload = JSON.parse(dataLine) as ChatResponseDTO;
+          }
+        } catch {
+          // Ignore malformed partial SSE frames
         }
       }
     }

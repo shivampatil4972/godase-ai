@@ -225,13 +225,32 @@
     <script>
       function openDemoWidget() {
         const el = document.querySelector("godase-chat-widget");
-        if (el) el.setAttribute("data-open", "true");
+        if (!el) return;
+        if (el.getAttribute("data-open") === "true" && el.shadowRoot) {
+          const btn = el.shadowRoot.querySelector("button[aria-label*='Open']");
+          if (btn instanceof HTMLElement) {
+            btn.click();
+            return;
+          }
+        }
+        el.setAttribute("data-open", "true");
       }
       // Allow local standalone preview against localhost:8000 if served outside Nginx
       (function () {
-        const isLocalStatic = window.location.port === "4173" || window.location.port === "5500";
-        const apiBase = isLocalStatic ? "http://localhost:8000/api/v1" : "/api/v1";
-        const scriptSrc = isLocalStatic ? "/dist/widget.js" : "/widget.js";
+        const isLocalHost =
+          window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+        const isDirectStatic =
+          isLocalHost && window.location.port !== "8080" && window.location.port !== "";
+        const apiHost = window.location.hostname || "localhost";
+        const apiBase = isDirectStatic ? `http://${apiHost}:8000/api/v1` : "/api/v1";
+        const scriptSrc = isDirectStatic ? "/dist/widget.js" : "/widget.js";
+
+        if (isDirectStatic) {
+          document.querySelectorAll('a[href="/admin"]').forEach((a) => {
+            a.setAttribute("href", `http://${apiHost}:3000/admin`);
+          });
+        }
+
         const s = document.createElement("script");
         s.src = scriptSrc;
         s.setAttribute("data-api-url", apiBase);

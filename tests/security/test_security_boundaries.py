@@ -129,3 +129,77 @@ def test_rate_limiting_chat_messages(client):
         assert r.status_code == 200
     blocked = client.post("/api/v1/chat/messages", json={"session_id": s["id"], "content": "Hello again"})
     assert blocked.status_code == 429
+
+
+def test_admin_login_rate_limiting(client):
+    for _ in range(15):
+        r = client.post(
+            "/api/v1/admin/auth/login",
+            json={"email": "nobody@godaseconsultancy.local", "password": "WrongPassword123"},
+        )
+        assert r.status_code == 401
+    blocked = client.post(
+        "/api/v1/admin/auth/login",
+        json={"email": "nobody@godaseconsultancy.local", "password": "WrongPassword123"},
+    )
+    assert blocked.status_code == 429
+
+
+def test_csv_formula_injection_neutralized(client):
+    sess = client.post("/api/v1/chat/sessions", json={"preferred_language": "en"}).json()
+    client.post(
+        "/api/v1/leads",
+        json={
+            "session_id": sess["id"],
+            "full_name": "=CMD|'/C calc'!A0",
+            "phone": "+919800001234",
+            "email": "csvtest@example.com",
+            "business_category": "@SUM(1+1)",
+            "interested_service": "Custom Business Software",
+            "project_description": "+2+5 need CRM integration",
+            "consent_given": True,
+        },
+    )
+    settings = get_settings()
+    token = _login(client, settings.bootstrap_admin_email, settings.bootstrap_admin_password)
+    res = client.get(
+        "/api/v1/admin/leads/export?include_demo=false",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 200
+    csv_body = res.text
+    assert "'=CMD|'/C calc'!A0" in csv_body
+    assert "'@SUM(1+1)" in csv_body
+    assert "'+2+5 need CRM integration" in csv_body
+
+
+def test_ssrf_redirect_to_internal_network_blocked(monkeypatch):
+    from contextlib import contextmanager
+    import pytest
+    from app.core import security as security_mod
+    from app.rag import extractor
+
+    class FakeRedirectResponse:
+        status_code = 302
+        headers = {"location": "http://127.0.0.1:8000/api/v1/admin/users"}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            self.follow_redirects = kwargs.get("follow_redirects", True)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        @contextmanager
+        def stream(self, method, url, **kwargs):
+            assert self.follow_redirects is False
+            yield FakeRedirectResponse()
+
+    monkeypatch.setattr(extractor.httpx, "Client", FakeClient)
+    monkeypatch.setattr(security_mod.socket, "getaddrinfo", lambda *a, **kw: [(2, 1, 6, "", ("93.184.216.34", 0))])
+
+    with pytest.raises(ValueError, match="blocked"):
+        extractor.extract_text_from_website("https://example.com/public-page")
