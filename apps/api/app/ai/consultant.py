@@ -289,11 +289,12 @@ def build_project_brief(slots: dict[str, str]) -> ProjectBriefSchema:
         "Third-party gateway/messaging API fees (e.g., WhatsApp Business API, Razorpay/UPI, cloud hosting) if applicable.",
     ]
 
+    solution_label = solution if solution.lower().startswith("custom ") else f"Custom {solution}"
     return ProjectBriefSchema(
         project_title=f"{solution} for {category}",
         customer_business_overview=overview,
         problem_statement=problems,
-        proposed_solution=f"Custom {solution} engineered by Godase Consultancy Services in phased sprints, tailored to {category} workflows with full source code ownership.",
+        proposed_solution=f"{solution_label} engineered by Godase Consultancy Services in phased sprints, tailored to {category} workflows with full source code ownership.",
         functional_requirements=features[:8],
         technical_considerations=tech_considerations,
         integrations=integrations[:6],

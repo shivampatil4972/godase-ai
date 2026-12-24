@@ -2,31 +2,33 @@ import re
 
 # Common Marathi vs Hindi lexical markers (Devanagari + Romanized transliteration)
 MARATHI_DEVANAGARI_MARKERS = {
-    "मी", "आम्ही", "तुम्ही", "आमच्या", "तुमच्या", "माझ्या", "माझी", "माझे",
-    "आहे", "आहेत", "नाही", "काय", "कसे", "कशी", "कसा", "किती", "कुठे",
-    "बद्दल", "साठी", "सांगा", "द्या", "हवे", "हवी", "हवा", "पाहिजे",
-    "बनवायची", "बनवायचे", "बनवायचा", "करता", "करतात", "मिळेल", "सांगोला",
+    "मी", "आम्ही", "तुम्ही", "आमच्या", "तुमच्या", "तुमच्याकडून", "आमच्याकडून",
+    "माझ्या", "माझी", "माझे", "आहे", "आहेत", "आहेस", "नाही", "काय", "कसे", "कशी", "कसा",
+    "किती", "कुठे", "बद्दल", "साठी", "सांगा", "द्या", "हवे", "हवी", "हवा", "पाहिजे",
+    "बनवायची", "बनवायचे", "बनवायचा", "करता", "करतात", "घेता", "येतात", "येते",
+    "मिळेल", "मिळतो", "मिळते", "कोणत्या", "कोणता", "मध्ये", "सांगोला",
     "डाळिंब", "शेतकरी", "व्यवसाय", "किंमत", "संपर्क", "मदत", "सेवा", "मराठी",
-    "नमस्कार", "कळवा", "ठेवायचे", "विक्री", "पैसे", "थेट", "बोलू",
+    "नमस्कार", "कळवा", "ठेवायचे", "विक्री", "पैसे", "थेट", "बोलू", "सल्लामसलत",
 }
 
 HINDI_DEVANAGARI_MARKERS = {
-    "मैं", "हम", "आप", "हमारी", "आपकी", "मेरा", "मेरी", "मेरे",
-    "है", "हैं", "नहीं", "क्या", "कैसे", "कैसी", "कितना", "कितनी", "कहाँ", "कहां",
-    "बारे", "लिए", "बताइए", "बताएं", "दीजिए", "चाहिए", "चाहता", "चाहती",
-    "बनाना", "बनवाना", "करते", "मिलेगा", "मिलता", "किराना", "व्यापार", "कीमत",
-    "संपर्क", "मदद", "सहायता", "सेवाएं", "सेवाएँ", "हिंदी", "हिन्दी", "नमस्ते",
-    "बोलना", "बात", "खर्च", "खर्चा",
+    "मैं", "मुझे", "हमें", "हम", "आप", "आपको", "हमारी", "आपकी", "आपका", "आपकी", "आपके",
+    "मेरा", "मेरी", "मेरे", "है", "हैं", "हूँ", "नहीं", "क्या", "कैसे", "कैसी",
+    "कितना", "कितनी", "कहाँ", "कहां", "बारे", "लिए", "बताइए", "बताएं", "दीजिए",
+    "चाहिए", "चाहता", "चाहती", "बनाना", "बनवाना", "करते", "सकता", "सकती", "सकते",
+    "मिलेगा", "मिलता", "किराना", "व्यापार", "कीमत", "और", "संपर्क", "मदद", "सहायता",
+    "सेवाएं", "सेवाएँ", "हिंदी", "हिन्दी", "नमस्ते", "बोलना", "बात", "खर्च", "खर्चा",
+    "आवश्यकताएं",
 }
 
 ROMAN_MARATHI_MARKERS = {
     "mala", "amhi", "tumhi", "amchya", "tumchya", "majhya", "majha", "majhi",
     "ahe", "aahe", "ahet", "nahi", "kay", "kaay", "kasa", "kashi", "kase",
-    "kiti", "kuthe", "sathi", "baddal", "sanga", "dya", "hava", "havi", "have",
+    "kiti", "kuthe", "sathi", "baddal", "sanga", "dya", "hava", "havi",
     "pahije", "banvaychi", "banvaycha", "banvayche", "karta", "kartat",
     "milel", "dalimb", "shetkari", "vyavasay", "vyavsay", "kimmat",
-    "sampark", "madat", "seva", "marathi", "namaskar", "bolayche", "bolu",
-    "zala", "hisheb", "thevto", "aadhi", "amhala", "milte",
+    "sampark", "madat", "seva", "namaskar", "bolayche", "bolu", "bolta",
+    "zala", "hisheb", "thevto", "aadhi", "amhala", "milte", "madhe",
 }
 
 ROMAN_HINDI_MARKERS = {
@@ -34,7 +36,7 @@ ROMAN_HINDI_MARKERS = {
     "hai", "hain", "nahi", "nahin", "kya", "kaise", "kaisi", "kitna", "kitni",
     "kahan", "baare", "liye", "bataiye", "batao", "chahiye", "chahta", "chahti",
     "banana", "banwana", "karte", "milega", "milta", "vyapar", "keemat",
-    "kharch", "kharcha", "sahayata", "sevayen", "hindi", "namaste", "baat",
+    "kharch", "kharcha", "sahayata", "sevayen", "namaste", "baat",
     "karna", "karni", "karwana", "apni", "banate", "banati", "dukan",
 }
 
@@ -170,7 +172,8 @@ def detect_language(text: str, preferred_language: str = "en") -> tuple[str, boo
     if not cleaned:
         return preferred_language if preferred_language in {"en", "mr", "hi"} else "en", False
 
-    tokens = re.findall(r"[\w\u0900-\u097f]+", cleaned.lower())
+    # Exclude Devanagari danda punctuation (। \u0964, ॥ \u0965) so sentence-final tokens match markers
+    tokens = re.findall(r"[\w\u0900-\u0963\u0966-\u097f]+", cleaned.lower())
     token_set = set(tokens)
     has_dev = _has_devanagari(cleaned)
     has_latin = bool(re.search(r"[a-zA-Z]{2,}", cleaned))
@@ -178,9 +181,12 @@ def detect_language(text: str, preferred_language: str = "en") -> tuple[str, boo
     if has_dev:
         mr_score = len(token_set & MARATHI_DEVANAGARI_MARKERS)
         hi_score = len(token_set & HINDI_DEVANAGARI_MARKERS)
-        # Marathi character ळ (\u0933) and ॲ (\u0972) are strong Marathi indicators
-        if "ळ" in cleaned or "ॲ" in cleaned or "ॉ" in cleaned and mr_score >= hi_score:
+        # Marathi character ळ (\u0933) and ॲ (\u0972) are strong Marathi indicators;
+        # borrowed vowel matra ॉ (\u0949) appears in both Hindi & Marathi loanwords (e.g. सॉफ्टवेयर), so only tie-break.
+        if "ळ" in cleaned or "ॲ" in cleaned:
             mr_score += 2
+        elif "ॉ" in cleaned and mr_score == hi_score and mr_score > 0:
+            mr_score += 1
         if mr_score > hi_score:
             return "mr", has_latin
         if hi_score > mr_score:
@@ -188,7 +194,7 @@ def detect_language(text: str, preferred_language: str = "en") -> tuple[str, boo
         if preferred_language in {"mr", "hi"}:
             return preferred_language, has_latin
         # Common Devanagari inflection hints
-        if any(t.endswith(("यचे", "यची", "यचा", "ावे", "तोय", "तेय")) for t in tokens):
+        if any(t.endswith(("यचे", "यची", "यचा", "ावे", "तोय", "तेय", "कडून", "मध्ये")) for t in tokens):
             return "mr", has_latin
         return "hi", has_latin
 

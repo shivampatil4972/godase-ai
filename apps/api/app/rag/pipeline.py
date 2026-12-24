@@ -57,7 +57,7 @@ STOPWORDS = {
 
 
 def _tokenize_for_bm25(text: str) -> list[str]:
-    tokens = re.findall(r"[\w\u0900-\u097f]+", text.lower())
+    tokens = re.findall(r"[\w\u0900-\u0963\u0966-\u097f]+", text.lower())
     filtered = [t for t in tokens if t not in STOPWORDS and len(t) > 1]
     return filtered or tokens
 

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   AlertCircle,
   ClipboardCheck,
@@ -129,6 +129,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     ([, val]) => Boolean(val && String(val).trim())
   );
   const discoveryPct = Math.min(100, Math.round((collectedEntries.length / 5) * 100));
+  const briefAnchorRef = useRef<HTMLDivElement>(null);
+  const leadFormAnchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (showLeadForm && leadFormAnchorRef.current) {
+      leadFormAnchorRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+  }, [showLeadForm]);
+
+  useEffect(() => {
+    if (showBriefReview && consultation?.ready_for_brief && !showLeadForm && briefAnchorRef.current) {
+      briefAnchorRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+  }, [showBriefReview, consultation?.ready_for_brief, showLeadForm]);
 
   return (
     <section
@@ -136,8 +150,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       aria-label={`${chatbotName} chat window`}
       className={`gcs-window flex flex-col overflow-hidden transition-all duration-200 ${
         isMaximized
-          ? "h-[min(calc(100vh-100px),740px)] w-[min(calc(100vw-24px),560px)]"
-          : "h-[min(calc(100vh-100px),620px)] w-[min(calc(100vw-24px),416px)]"
+          ? "h-[min(calc(100vh-76px),800px)] w-[min(calc(100vw-24px),600px)]"
+          : "h-[min(calc(100vh-88px),680px)] w-[min(calc(100vw-24px),432px)]"
       }`}
     >
       <ChatHeader
@@ -218,23 +232,27 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           )}
 
           {consultation?.ready_for_brief && consultation.brief && showBriefReview && (
-            <ProjectBriefCard
-              brief={consultation.brief}
-              reviewed={briefReviewed || showLeadForm}
-              onApproveForSubmission={onApproveBrief}
-            />
+            <div ref={briefAnchorRef} className="scroll-mt-2">
+              <ProjectBriefCard
+                brief={consultation.brief}
+                reviewed={briefReviewed || showLeadForm}
+                onApproveForSubmission={onApproveBrief}
+              />
+            </div>
           )}
 
           {showLeadForm && sessionId && (
-            <LeadConsentForm
-              sessionId={sessionId}
-              brief={consultation?.brief}
-              defaultCategory={consultation?.collected_fields?.business_category || ""}
-              defaultService={consultation?.collected_fields?.desired_solution || "Custom Business Software"}
-              isDemo={isDemo}
-              onSubmit={onSubmitLead}
-              onCancel={onDismissLeadForm}
-            />
+            <div ref={leadFormAnchorRef} className="scroll-mt-2">
+              <LeadConsentForm
+                sessionId={sessionId}
+                brief={consultation?.brief}
+                defaultCategory={consultation?.collected_fields?.business_category || ""}
+                defaultService={consultation?.collected_fields?.desired_solution || "Custom Business Software"}
+                isDemo={isDemo}
+                onSubmit={onSubmitLead}
+                onCancel={onDismissLeadForm}
+              />
+            </div>
           )}
 
           {handoffRecommended && !handoffReceipt && (

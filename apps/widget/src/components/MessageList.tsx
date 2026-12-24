@@ -9,6 +9,7 @@ interface MessageListProps {
   messages: ChatMessageDTO[];
   isTyping: boolean;
   streamingContent: string;
+  scrollTriggerKey?: string;
   onRate: (messageId: string, rating: "up" | "down") => void;
   children?: React.ReactNode;
 }
@@ -17,6 +18,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   messages,
   isTyping,
   streamingContent,
+  scrollTriggerKey,
   onRate,
   children,
 }) => {
@@ -29,7 +31,7 @@ export const MessageList: React.FC<MessageListProps> = ({
       return;
     }
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isTyping, streamingContent, children]);
+  }, [messages.length, isTyping, streamingContent, scrollTriggerKey]);
 
   return (
     <div

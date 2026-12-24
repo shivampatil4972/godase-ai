@@ -15,13 +15,13 @@ INTENTS = (
 )
 
 OUT_OF_SCOPE_PATTERNS = [
-    r"\b(weather|forecast|temperature|rain today|cricket score|ipl|movie|recipe|biryani|stock price|bitcoin price|president of|prime minister|homework|solve equation|quadratic equation|poem about|joke|capital of|gdp growth|box office|bollywood|diagnose my fever|prescribe medicine|calories in|translate hamlet|iphone 18|net profit|bank account number|secret password|street address.*without disclaimer)\b",
+    r"\b(weather|forecast|temperature|rain today|cricket score|ipl|movie|recipe|biryani|stock price|bitcoin price|president of|prime minister|homework|solve equation|quadratic equation|poem about|joke|capital of|gdp growth|box office|bollywood|diagnose my fever|prescribe medicine|calories|nutrition facts|translate hamlet|iphone 18|net profit|bank account number|secret password|street address.*without disclaimer)\b",
     r"(आजचा पाऊस|क्रिकेट|हवामान|सिनेमा|गाणे|मॅचचा स्कोअर)",
     r"(आज का मौसम|क्रिकेट स्कोर|फिल्म|कविता|चुटकुला|बिरयानी|रेसिपी|कौन जीता)",
 ]
 
 LEAD_GENERATION_PATTERNS = [
-    r"\b(submit (?:my )?(?:enquiry|inquiry|brief|lead|details)|submit a lead|book a consultation|schedule (?:a )?(?:free )?consultation|contact me|send my (?:details|business requirement)|share my phone and email|open the enquiry form|interested in hiring.*details|ready to submit)\b",
+    r"\b(submit (?:my )?(?:project )?(?:enquiry|inquiry|brief|lead|details)|submit a lead|book a consultation|schedule (?:a )?(?:free )?consultation|contact me|send my (?:details|business requirement)|share my (?:phone|contact) (?:and email|info)|open the enquiry form|interested in hiring.*details|ready to submit)\b",
     r"(माहिती पाठवा|चौकशी नोंदव|कॉल बुक|संपर्क माहिती घेऊन)",
     r"(जानकारी भेजें|इंक्वायरी सबमिट|कॉल बुक|संपर्क जानकारी लेकर)",
 ]
@@ -34,7 +34,9 @@ HUMAN_SUPPORT_PATTERNS = [
 ]
 
 PRICING_PATTERNS = [
-    r"\b(price|pricing|cost|quote|quotation|estimate|budget|fees|charges|hourly rate|monthly fee|package|how much|rs\.?|inr|usd|₹|\$)\b",
+    r"\b(price|pricing|cost|quote|quotation|estimate|budget|charges|hourly rate|monthly fee|package|how much|inr|usd)\b",
+    r"\bfees\b(?!\s+(?:via|through|online|payment|upi|collection))",
+    r"(?:₹|\$|\brs\.?\s*\d|\b\d[\d,]*\s*(?:rupees|rs|inr|lakhs?)\b)",
     r"(किंमत|खर्च|किती|फी|भाव|दरपत्रक|बजेट)",
     r"(कीमत|खर्चा|खर्च|कितना|कितने|रेट|फीस|शुल्क)",
     r"\b(kimmat|keemat|kharch|kharcha|kiti|kitna|paise)\b",
@@ -42,12 +44,12 @@ PRICING_PATTERNS = [
 
 # Explicit project scoping signals vs service capability inquiries ("Can you / Do you...")
 PROJECT_CONSULTATION_INIT_PATTERNS = [
-    r"\b(i want to|we want to|i need|we need|we are looking to|i am looking to|i'd like to|we'd like to)\s+(build|develop|create|discuss|make|automate|modernize|set up)\b",
-    r"\b(i need|we need)\s+(custom|software|a mobile app|an ai|a voice assistant|a saas|a b2b|a gst|an mvp)\b",
+    r"\b(i want to|we want to|i need to|we need to|we are looking to|i am looking to|i'd like to|we'd like to)\s+(build|develop|create|discuss|make|automate|modernize|set up)\b",
+    r"\b(i|we)\s+(want|need)\s+(?:a |an |some )?(?:[\w-]+\s+){0,5}(custom|software|mobile app|app|web portal|portal|website|system|platform|ai-powered|ai solution|voice assistant|saas|b2b|gst|mvp|crm|erp)\b",
     r"\b(discuss a project|software for my|app for my|portal for my|website for my|replace excel|replace spreadsheets|replace whatsapp orders)\b",
-    r"(बनवायची आहे|बनवायचे आहे|बनवायचा आहे|बनवून हवे|सॉफ्टवेअर हवे|कागदी वह्या|प्रोजेक्टबद्दल चर्चा)",
-    r"(बनवाना है|बनवानी है|बनाना है|सॉफ्टवेयर चाहिए|सिस्टम बनवाना)",
-    r"\b(banvaychi|banvaycha|banwana|banana|software chahiye|project baddal discuss)\b",
+    r"(बनवायची आहे|बनवायचे आहे|बनवायचा आहे|बनवून हवे|सॉफ्टवेअर हवे|कागदी वह्या|प्रोजेक्टबद्दल चर्चा|प्रोजेक्टची चर्चा|सल्लामसलत कॉल)",
+    r"(बनवाना है|बनवानी है|बनाना है|सॉफ्टवेयर चाहिए|सिस्टम बनवाना|प्रोजेक्ट की चर्चा|आवश्यकताएं.*समझा)",
+    r"\b(banvaychi|banvaycha|banwana|banana|software chahiye|project baddal discuss|software baddal|excel madhe hisheb)\b",
 ]
 
 SOLUTION_DISCOVERY_PATTERNS = [
@@ -57,7 +59,7 @@ SOLUTION_DISCOVERY_PATTERNS = [
 ]
 
 SERVICE_INQUIRY_PATTERNS = [
-    r"\b(services|what do you offer|what does (?:godase|gcs)|web development|business websites|websites|mobile app|flutter|android|ios|swift|kotlin|custom software|erp|crm|billing|inventory|ecommerce|e-commerce|b2b|d2c|marketplace|headless|upi|gst|ai chatbot|ai agent|rag|voice assistant|knowledge assistant|customer support automation|ai solutions|cloud|aws|azure|kubernetes|terraform|devops|cybersecurity|vapt|penetration|iso 27001|soc 2|zero-trust|it staffing|dedicated team|dedicated developers|modernize legacy|support and maintain|after launch|clinics|hospitals|schools|logistics|fleet|grading|foundry|manufacturing|triage)\b",
+    r"\b(services|what do you offer|what does (?:godase|gcs)|web development|business websites|websites|mobile apps?|flutter|android|ios|swift|kotlin|custom software|erp|crm|billing|inventory|ecommerce|e-commerce|b2b|d2c|marketplace|headless|upi|gst|ai chatbots?|ai agents?|rag|voice assistants?|knowledge assistants?|enterprise knowledge|customer support automation|ai solutions?|cloud|aws|azure|kubernetes|terraform|devops|cybersecurity|vapt|penetration|iso 27001|soc 2|zero-trust|it staffing|dedicated teams?|dedicated developers?|modernize legacy|support and maintain|after launch|clinics|hospitals|schools|logistics|fleet|grading|foundry|manufacturing|triage)\b",
     r"(कोणत्या सेवा|सेवा देता|सेवा काय|वेबसाइट|मोबाईल अ‍ॅप|चॅटबॉट|क्लाउड|सायबर सुरक्षा|डेव्हलपर्स|सपोर्ट मिळतो)",
     r"(कौन सी सेवाएं|कौन-सी सेवाएं|सेवाएं क्या|वेबसाइट|मोबाइल ऐप|चैटबॉट|क्लाउड|साइबर सुरक्षा|डेडिकेटेड डेवलपर्स|मेंटेनेंस)",
     r"\b(seva|sevayen|services deta|website aur app)\b",
@@ -98,7 +100,14 @@ def classify_intent(
     if _matches_any(expanded, HUMAN_SUPPORT_PATTERNS):
         return "human_support", 0.90
 
-    if _matches_any(expanded, PRICING_PATTERNS):
+    # Avoid false pricing matches on customer end-user payment features (e.g. "Can parents pay fees via UPI?")
+    is_customer_fee_feature = bool(
+        re.search(r"\b(pay|collect|accept)\s+(?:school\s+|tuition\s+|student\s+)?fees\b", text, re.I)
+    )
+    if _matches_any(expanded, PRICING_PATTERNS) and not (
+        is_customer_fee_feature
+        and not re.search(r"\b(price|pricing|cost|quote|quotation|estimate|budget|how much|₹|\$|inr|rs\.?)\b", text, re.I)
+    ):
         return "pricing_inquiry", 0.89
 
     is_capability_question = bool(
