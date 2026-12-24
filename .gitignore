@@ -1,7 +1,7 @@
 # Environment & Secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -27,11 +27,17 @@ playwright-report/
 *.tsbuildinfo
 next-env.d.ts
 
-# Local storage & uploads
+# Local storage, logs, temporary files & uploads
 apps/api/uploads/
+uploads/
+logs/
 *.db
+*.db-*
 *.sqlite
+*.sqlite3
 *.log
+*.tmp
+*.bak
 
 # OS / Editor
 .DS_Store
